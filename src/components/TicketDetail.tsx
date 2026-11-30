@@ -5,7 +5,7 @@ import {COMMENT_MAX, NEXT_STATUS, categories, formatDate, isStaff, ticketCode} f
 import {useAction} from '../hooks/useAction';
 import {useRealtime} from '../hooks/useRealtime';
 import type {Detail, Profile, Ticket} from '../types';
-import {Badge, ErrorBox} from './common';
+import {Badge, ErrorBox, Skeleton} from './common';
 import {Timeline} from './Timeline';
 
 type Props = {
@@ -21,12 +21,9 @@ function TicketInfo({ticket, canAdvance, busy, onAdvance}: {ticket: Ticket; canA
     <section className="card">
       <h2>Thông tin yêu cầu</h2>
       <dl>
-        <dt>Danh mục</dt>
-        <dd>{categories[ticket.category]}</dd>
-        <dt>Ngày tạo</dt>
-        <dd>{formatDate(ticket.createdAt)}</dd>
-        <dt>Doanh nghiệp</dt>
-        <dd>{ticket.companyName}</dd>
+        <div><dt>Danh mục</dt><dd>{categories[ticket.category]}</dd></div>
+        <div><dt>Ngày tạo</dt><dd>{formatDate(ticket.createdAt)}</dd></div>
+        <div><dt>Doanh nghiệp</dt><dd>{ticket.companyName}</dd></div>
       </dl>
       {canAdvance && (
         <button className="primary full" disabled={busy} onClick={onAdvance}>
@@ -92,9 +89,20 @@ export function TicketDetail({ticketId, profile, onBack, notify}: Props) {
       <>
         {backLink}
         <ErrorBox text={error} />
-        <div className="empty">
-          {loading ? <Loader2 className="spin" /> : <button className="secondary" onClick={() => load()}>Thử tải lại</button>}
-        </div>
+        {loading ? (
+          <div className="detail-skeleton" aria-hidden="true">
+            <Skeleton width="120px" height="12px" />
+            <Skeleton width="min(560px, 90%)" height="32px" />
+            <Skeleton width="220px" height="12px" />
+            <div className="detail-grid">
+              <div className="card skeleton-lines"><Skeleton width="30%" height="14px" /><Skeleton height="12px" /><Skeleton height="12px" /><Skeleton width="65%" height="12px" /></div>
+              <div className="card skeleton-lines"><Skeleton width="50%" height="14px" /><Skeleton height="12px" /><Skeleton width="70%" height="12px" /></div>
+            </div>
+          </div>
+        ) : (
+          <div className="empty"><button className="secondary" onClick={() => load()}><RefreshCw size={16} />Thử tải lại</button></div>
+        )}
+        {loading && <span className="sr-only" role="status">Đang tải yêu cầu…</span>}
       </>
     );
   }

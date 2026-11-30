@@ -20,10 +20,25 @@ export function CreateTicket({onClose, onCreated}: Props) {
   // Reuse the same Idempotency-Key while the payload is unchanged so retries never duplicate a ticket.
   const attempt = useRef<{payload: string; key: string} | null>(null);
   const titleInput = useRef<HTMLInputElement>(null);
+  // Plays the short exit transition before the parent unmounts the dialog.
+  const [closing, setClosing] = useState(false);
 
   useEffect(() => {
     titleInput.current?.focus();
   }, []);
+
+  function close() {
+    if (busy || closing) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return onClose();
+    setClosing(true);
+    window.setTimeout(onClose, 160);
+  }
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && close();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   function idempotencyKey(body: object) {
     const payload = JSON.stringify(body);
@@ -40,14 +55,14 @@ export function CreateTicket({onClose, onCreated}: Props) {
   }
 
   return (
-    <div className="modal-overlay">
+    <div className={'modal-overlay' + (closing ? ' closing' : '')}>
       <section className="modal" role="dialog" aria-modal="true" aria-labelledby="create-title">
         <div className="modal-heading">
           <div>
             <span className="eyebrow">YÊU CẦU MỚI</span>
             <h2 id="create-title">Bạn cần hỗ trợ gì?</h2>
           </div>
-          <button className="icon-button" aria-label="Đóng" disabled={busy} onClick={onClose}><X /></button>
+          <button className="icon-button" aria-label="Đóng" disabled={busy} onClick={close}><X /></button>
         </div>
         <p>Mô tả vấn đề để đội ngũ kỹ thuật có thể hỗ trợ bạn nhanh hơn.</p>
         <ErrorBox text={error} />
@@ -84,7 +99,7 @@ export function CreateTicket({onClose, onCreated}: Props) {
             <small>{description.length}/{DESCRIPTION_MAX} ký tự · Không nhập mật khẩu hoặc thông tin nhạy cảm.</small>
           </label>
           <div className="modal-actions">
-            <button type="button" className="ghost" disabled={busy} onClick={onClose}>Hủy</button>
+            <button type="button" className="ghost" disabled={busy} onClick={close}>Hủy</button>
             <button className="primary" disabled={busy}>
               {busy ? <Loader2 className="spin" size={18} /> : <Send size={18} />}
               Gửi yêu cầu

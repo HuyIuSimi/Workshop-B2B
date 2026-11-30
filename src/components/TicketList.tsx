@@ -1,9 +1,9 @@
-import {useEffect, useRef, useState} from 'react';
-import {ChevronRight, Headphones, Loader2, Plus, RefreshCw, Search, ShieldCheck, Ticket as TicketIcon} from 'lucide-react';
+import {type CSSProperties, useEffect, useRef, useState} from 'react';
+import {ChevronRight, Headphones, Plus, RefreshCw, Search, ShieldCheck, Ticket as TicketIcon} from 'lucide-react';
 import {api} from '../auth';
 import {PAGE_SIZE, categories, errorMessage, formatDate, isStaff, statuses, ticketCode} from '../constants';
 import type {Profile, Ticket, TicketPage} from '../types';
-import {Badge, ErrorBox} from './common';
+import {Badge, ErrorBox, Skeleton} from './common';
 import {useRealtime} from '../hooks/useRealtime';
 
 type Props = {
@@ -18,9 +18,11 @@ function matches(ticket: Ticket, search: string) {
   return `${ticket.title} ${ticket.companyName} ${ticket.ticketId}`.toLowerCase().includes(search.toLowerCase());
 }
 
-function TicketRow({ticket, onOpen}: {ticket: Ticket; onOpen: (ticketId: string) => void}) {
+function TicketRow({ticket, index, onOpen}: {ticket: Ticket; index: number; onOpen: (ticketId: string) => void}) {
+  // `--i` drives a small entry stagger, capped so long pages never wait.
+  const style = {'--i': Math.min(index % Number(PAGE_SIZE), 8)} as CSSProperties;
   return (
-    <button className="ticket-row" onClick={() => onOpen(ticket.ticketId)}>
+    <button className="ticket-row" style={style} onClick={() => onOpen(ticket.ticketId)}>
       <div className="ticket-subject">
         <span className="ticket-symbol"><TicketIcon size={19} /></span>
         <div>
@@ -36,6 +38,24 @@ function TicketRow({ticket, onOpen}: {ticket: Ticket; onOpen: (ticketId: string)
   );
 }
 
+function SkeletonRow() {
+  return (
+    <div className="ticket-row skeleton-row" aria-hidden="true">
+      <div className="ticket-subject">
+        <Skeleton width="40px" height="40px" />
+        <div className="skeleton-lines">
+          <Skeleton width="38%" height="10px" />
+          <Skeleton width="72%" height="14px" />
+          <Skeleton width="30%" height="10px" />
+        </div>
+      </div>
+      <Skeleton width="96px" height="26px" />
+      <Skeleton width="110px" height="10px" />
+      <span />
+    </div>
+  );
+}
+
 function EmptyState({search, filter, hasMore, onCreate}: {search: string; filter: string; hasMore: boolean; onCreate: () => void}) {
   const heading = search
     ? 'Không tìm thấy trong các mục đã tải'
@@ -44,7 +64,7 @@ function EmptyState({search, filter, hasMore, onCreate}: {search: string; filter
       : 'Bắt đầu với yêu cầu đầu tiên';
   return (
     <div className="empty">
-      <TicketIcon size={36} />
+      <span className="empty-icon"><TicketIcon size={26} /></span>
       <h3>{heading}</h3>
       <p>{hasMore ? 'Bấm tải thêm để tiếp tục kiểm tra danh sách.' : 'Các yêu cầu của bạn sẽ xuất hiện ở đây.'}</p>
       {!filter && !search && (
@@ -128,10 +148,11 @@ export function TicketList({onOpen, onCreate, profile}: Props) {
       </div>
 
       <section className="ticket-panel">
+        {busy && items.length > 0 && <div className="panel-progress" aria-hidden="true" />}
         <div className="panel-toolbar">
           <div className="tabs" aria-label="Lọc trạng thái">
             {FILTERS.map(([value, label]) => (
-              <button key={value} className={filter === value ? 'selected' : ''} onClick={() => setFilter(value)}>
+              <button key={value} className={filter === value ? 'selected' : ''} aria-pressed={filter === value} onClick={() => setFilter(value)}>
                 {label}
               </button>
             ))}
@@ -159,15 +180,14 @@ export function TicketList({onOpen, onCreate, profile}: Props) {
           <div className="table-head">
             <span>YÊU CẦU</span><span>TRẠNG THÁI</span><span>NGÀY TẠO</span><span />
           </div>
-          {visible.map(ticket => <TicketRow key={ticket.ticketId} ticket={ticket} onOpen={onOpen} />)}
+          {visible.map((ticket, index) => <TicketRow key={ticket.ticketId} ticket={ticket} index={index} onOpen={onOpen} />)}
+          {busy && !items.length && Array.from({length: 4}, (_, i) => <SkeletonRow key={i} />)}
         </div>
 
         {!busy && !visible.length && !error && (
           <EmptyState search={search} filter={filter} hasMore={Boolean(cursor)} onCreate={onCreate} />
         )}
-        {busy && (
-          <div className="list-loading" role="status"><Loader2 className="spin" size={20} />Đang tải yêu cầu…</div>
-        )}
+        {busy && <span className="sr-only" role="status">Đang tải yêu cầu…</span>}
 
         <div className="panel-bottom">
           <small>Yêu cầu mới nhất hiển thị trước</small>

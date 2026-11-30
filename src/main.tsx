@@ -21,7 +21,7 @@ function ProfileLoading({error, onRetry, onSignout}: {error: string; onRetry: ()
       <ErrorBox text={error} />
       {error ? (
         <>
-          <button onClick={onRetry}>Thử lại</button>
+          <button className="primary" onClick={onRetry}>Thử lại</button>
           <button className="ghost" onClick={onSignout}>Đăng xuất</button>
         </>
       ) : (
@@ -93,7 +93,7 @@ function App() {
   const overlays = (
     <>
       {creating && <CreateTicket onClose={() => setCreating(false)} onCreated={handleCreated} />}
-      {notice && <div className="toast" role="status"><CheckCircle2 size={20} />{notice}</div>}
+      {notice && <div key={notice} className="toast" role="status"><CheckCircle2 size={20} />{notice}</div>}
     </>
   );
 
