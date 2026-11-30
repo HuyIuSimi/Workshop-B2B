@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: ['**']
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secret-scan:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  frontend:
+    name: Frontend build (tsc + vite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          # Placeholders only: the real values come from stack outputs at deploy time.
+          VITE_API_URL: https://example.invalid
+          VITE_USER_POOL_ID: ap-southeast-2_example
+          VITE_USER_POOL_CLIENT_ID: example
+
+  backend:
+    name: Backend tests and CloudFormation lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: python -m pip install -r requirements.txt
+      - name: pytest
+        run: python -m pytest -q
+      - name: Generate infra/template.json from infra/template.py
+        run: python infra/template.py
+      - name: Generated template must match the committed file
+        run: git diff --exit-code -- infra/template.json
+      - name: cfn-lint (application stack)
+        run: cfn-lint infra/template.json
+      - name: cfn-lint (GitHub OIDC stack)
+        run: cfn-lint infra/github-oidc.yaml

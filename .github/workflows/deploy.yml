@@ -1,0 +1,83 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write   # request the GitHub OIDC token; no static AWS keys anywhere
+  contents: read
+
+# Never run two deployments against the same stack at once; do not cancel a running one.
+concurrency:
+  group: deploy-servicedesk-workshop
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  not-configured:
+    name: Deploy skipped (AWS role not configured)
+    if: ${{ vars.AWS_DEPLOY_ROLE_ARN == '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "::notice::Deploy skipped. Create the GitHub variable AWS_DEPLOY_ROLE_ARN (see docs/CICD.md) to enable it."
+
+  deploy:
+    name: Deploy to AWS
+    needs: ci
+    if: ${{ vars.AWS_DEPLOY_ROLE_ARN != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: production
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+    steps:
+      - name: Check required variables
+        run: |
+          [ -n "$AWS_REGION" ] || { echo "::error::Set repository variable AWS_REGION to the selected Region of the project."; exit 1; }
+          [ -n "$ALERT_EMAIL" ] || { echo "::error::Set repository variable ALERT_EMAIL (receives alarm and budget emails)."; exit 1; }
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: npm ci
+      - run: python -m pip install -r requirements.txt
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: gha-${{ github.run_id }}
+      - name: Show identity
+        run: python scripts/deploy.py --phase identity
+      - name: Deploy infrastructure and hosting
+        run: python scripts/deploy.py --phase all
+      - name: Smoke test (website 200, anonymous API call 401)
+        run: python scripts/smoke_public.py
+      - name: Summary
+        if: ${{ always() }}
+        run: |
+          if [ -f .local/deployment.json ]; then
+            python - >> "$GITHUB_STEP_SUMMARY" <<'PYEOF'
+          import json
+          out = json.load(open('.local/deployment.json'))['outputs']
+          print('### Deployment')
+          print('- Website: ' + out['WebsiteUrl'])
+          print('- API: ' + out['ApiUrl'])
+          print('- Dashboard: ' + out['DashboardUrl'])
+          print()
+          print('Remember: confirm the SNS subscription email once, then run seed.py and scripts/smoke.mjs locally.')
+          PYEOF
+          fi

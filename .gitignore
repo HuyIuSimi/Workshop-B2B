@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env*
+!.env.example
+.local/
+__pycache__/
+.pytest_cache/
+*.zip
+.claude/settings.local.json

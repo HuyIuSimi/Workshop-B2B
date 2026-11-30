@@ -1,0 +1,79 @@
+{
+  "region": "us-east-1",
+  "pricing_review_date": "2026-11-30",
+  "assumptions": "No discounts applied; includes budget allowances. Not actual metered usage.",
+  "rates": {
+    "api_per_million": 1,
+    "lambda_request_per_million": 0.2,
+    "lambda_gb_second_budget_rate": 1.66667e-05,
+    "ddb_write_per_million": 0.625,
+    "ddb_read_per_million": 0.125,
+    "ddb_storage_gb_month": 0.25,
+    "ddb_pitr_gb_month": 0.2,
+    "amplify_gb_month": 0.023,
+    "amplify_egress_gb": 0.15,
+    "amplify_build_minute": 0.01,
+    "cognito_lite_mau": 0.0055,
+    "logs_ingest_gb": 0.5,
+    "logs_archive_gb_month": 0.03,
+    "alarm_month": 0.1,
+    "dashboard_month": 3.0,
+    "xray_traces_per_million": 5.0,
+    "sns_email_per_100k": 2.0,
+    "budget_without_actions": 0,
+    "s3_storage_gb_month": 0.023,
+    "s3_put_per_1000": 0.005
+  },
+  "scenarios": {
+    "one_day": {
+      "items_usd": {
+        "HTTP API": 0.001,
+        "Lambda requests + compute (256 MB, assumed 500 ms average)": 0.0022833375,
+        "DynamoDB WRU incl. transaction/index allowance": 0.001875,
+        "DynamoDB RRU": 0.000625,
+        "DynamoDB table + indexes (0.03 GB)": 0.00025,
+        "PITR (conservative 1 GB budget allocation)": 0.006666666666666667,
+        "Amplify storage (0.01 GB)": 7.666666666666667e-06,
+        "Amplify data out": 0.015,
+        "Build allowance (10 minutes; local build normally avoids hosted builds)": 0.1,
+        "Cognito Lite (3 MAU, before eligible free allowance)": 0.0165,
+        "CloudWatch logs ingestion": 0.0025,
+        "CloudWatch log storage (conservative whole retained volume)": 4.9999999999999996e-06,
+        "CloudWatch 4 standard alarms (API 5xx, Lambda errors, Lambda throttles, DynamoDB throttles)": 0.013333333333333334,
+        "CloudWatch dashboard (3 dashboards are in the CloudWatch free tier; charged here without it)": 0.1,
+        "API access logs ingestion (~400 bytes per request)": 0.0002,
+        "X-Ray traces (first 100,000 per month are free tier; charged here without it)": 0.005,
+        "SNS email notifications (assume 20 alarm emails)": 0.0004,
+        "AWS Budgets cost budget without actions (free)": 0,
+        "S3 artifacts 0.01 GB + 20 PUTs": 0.00010766666666666668,
+        "Other transfer/operations budget allowance, not a tariff quote": 0.1
+      },
+      "total_usd": 0.3657536708333334
+    },
+    "thirty_days": {
+      "items_usd": {
+        "HTTP API": 0.01,
+        "Lambda requests + compute (256 MB, assumed 500 ms average)": 0.022833375000000003,
+        "DynamoDB WRU incl. transaction/index allowance": 0.009375,
+        "DynamoDB RRU": 0.00375,
+        "DynamoDB table + indexes (0.03 GB)": 0.0075,
+        "PITR (conservative 1 GB budget allocation)": 0.2,
+        "Amplify storage (0.01 GB)": 0.00023,
+        "Amplify data out": 0.075,
+        "Build allowance (10 minutes; local build normally avoids hosted builds)": 0.1,
+        "Cognito Lite (3 MAU, before eligible free allowance)": 0.0165,
+        "CloudWatch logs ingestion": 0.025,
+        "CloudWatch log storage (conservative whole retained volume)": 0.0015,
+        "CloudWatch 4 standard alarms (API 5xx, Lambda errors, Lambda throttles, DynamoDB throttles)": 0.4,
+        "CloudWatch dashboard (3 dashboards are in the CloudWatch free tier; charged here without it)": 3.0,
+        "API access logs ingestion (~400 bytes per request)": 0.002,
+        "X-Ray traces (first 100,000 per month are free tier; charged here without it)": 0.05,
+        "SNS email notifications (assume 20 alarm emails)": 0.0004,
+        "AWS Budgets cost budget without actions (free)": 0,
+        "S3 artifacts 0.01 GB + 20 PUTs": 0.00033,
+        "Other transfer/operations budget allowance, not a tariff quote": 0.1
+      },
+      "total_usd": 4.024418375
+    }
+  }
+}

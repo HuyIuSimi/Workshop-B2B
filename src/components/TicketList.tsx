@@ -1,0 +1,181 @@
+import {useEffect, useRef, useState} from 'react';
+import {ChevronRight, Headphones, Loader2, Plus, RefreshCw, Search, ShieldCheck, Ticket as TicketIcon} from 'lucide-react';
+import {api} from '../auth';
+import {PAGE_SIZE, categories, errorMessage, formatDate, isStaff, statuses, ticketCode} from '../constants';
+import type {Profile, Ticket, TicketPage} from '../types';
+import {Badge, ErrorBox} from './common';
+
+type Props = {
+  onOpen: (ticketId: string) => void;
+  onCreate: () => void;
+  profile: Profile;
+};
+
+const FILTERS: [string, string][] = [['', 'Tất cả'], ...Object.entries(statuses)];
+
+function matches(ticket: Ticket, search: string) {
+  return `${ticket.title} ${ticket.companyName} ${ticket.ticketId}`.toLowerCase().includes(search.toLowerCase());
+}
+
+function TicketRow({ticket, onOpen}: {ticket: Ticket; onOpen: (ticketId: string) => void}) {
+  return (
+    <button className="ticket-row" onClick={() => onOpen(ticket.ticketId)}>
+      <div className="ticket-subject">
+        <span className="ticket-symbol"><TicketIcon size={19} /></span>
+        <div>
+          <span className="ticket-code">{ticketCode(ticket.ticketId)} · {categories[ticket.category]}</span>
+          <strong>{ticket.title}</strong>
+          <small>{ticket.companyName}</small>
+        </div>
+      </div>
+      <Badge status={ticket.status} />
+      <time>{formatDate(ticket.createdAt)}</time>
+      <ChevronRight size={18} />
+    </button>
+  );
+}
+
+function EmptyState({search, filter, hasMore, onCreate}: {search: string; filter: string; hasMore: boolean; onCreate: () => void}) {
+  const heading = search
+    ? 'Không tìm thấy trong các mục đã tải'
+    : filter
+      ? 'Chưa có yêu cầu phù hợp trong trang này'
+      : 'Bắt đầu với yêu cầu đầu tiên';
+  return (
+    <div className="empty">
+      <TicketIcon size={36} />
+      <h3>{heading}</h3>
+      <p>{hasMore ? 'Bấm tải thêm để tiếp tục kiểm tra danh sách.' : 'Các yêu cầu của bạn sẽ xuất hiện ở đây.'}</p>
+      {!filter && !search && (
+        <button className="secondary" onClick={onCreate}><Plus size={17} />Tạo yêu cầu</button>
+      )}
+    </div>
+  );
+}
+
+export function TicketList({onOpen, onCreate, profile}: Props) {
+  const [items, setItems] = useState<Ticket[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [filter, setFilter] = useState('');
+  const [search, setSearch] = useState('');
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState('');
+  // Monotonic request id: responses from superseded requests are ignored.
+  const sequence = useRef(0);
+  const staff = isStaff(profile);
+
+  async function load(more = false) {
+    const id = ++sequence.current;
+    const isCurrent = () => id === sequence.current;
+    setBusy(true);
+    setError('');
+    try {
+      const query = new URLSearchParams({limit: PAGE_SIZE});
+      if (filter) query.set('status', filter);
+      if (more && cursor) query.set('cursor', cursor);
+      const data = await api<TicketPage>('/tickets?' + query);
+      if (isCurrent()) {
+        setItems(old => (more ? [...old, ...data.items] : data.items));
+        setCursor(data.cursor);
+      }
+    } catch (e) {
+      if (isCurrent()) setError(errorMessage(e));
+    } finally {
+      if (isCurrent()) setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    setItems([]);
+    setCursor(null);
+    void load();
+    return () => {
+      sequence.current++;
+    };
+  }, [filter]);
+
+  const visible = items.filter(ticket => matches(ticket, search));
+
+  return (
+    <>
+      <div className="page-heading">
+        <div>
+          <span className="eyebrow">SERVICE WORKSPACE</span>
+          <h1>Yêu cầu hỗ trợ<span className="heading-dot">.</span></h1>
+          <p>
+            {staff
+              ? 'Tiếp nhận, phối hợp và xử lý yêu cầu từ khách hàng.'
+              : 'Theo dõi từng yêu cầu. Giữ mọi công việc liền mạch.'}
+          </p>
+        </div>
+        <button className="primary" onClick={onCreate}><Plus size={19} />Tạo yêu cầu</button>
+      </div>
+
+      <div className="intro-banner">
+        <span className="banner-icon"><Headphones size={29} /></span>
+        <div>
+          <h2>Một nơi cho mọi vấn đề IT</h2>
+          <p>Mạng, máy tính hay phần mềm — đội ngũ hỗ trợ sẵn sàng tiếp nhận.</p>
+        </div>
+        <div className="banner-decoration"><span /><span /><span /></div>
+      </div>
+
+      <section className="ticket-panel">
+        <div className="panel-toolbar">
+          <div className="tabs" aria-label="Lọc trạng thái">
+            {FILTERS.map(([value, label]) => (
+              <button key={value} className={filter === value ? 'selected' : ''} onClick={() => setFilter(value)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <button className="icon-button refresh" aria-label="Tải lại danh sách" disabled={busy} onClick={() => load()}>
+            <RefreshCw size={18} className={busy ? 'spin' : ''} />
+          </button>
+        </div>
+
+        <div className="search-row">
+          <div className="search">
+            <Search size={18} />
+            <input
+              aria-label="Tìm trong danh sách đã tải"
+              placeholder="Tìm trong danh sách đã tải…"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+            />
+          </div>
+          <small>{items.length} yêu cầu đã tải</small>
+        </div>
+        <ErrorBox text={error} />
+
+        <div className="ticket-table">
+          <div className="table-head">
+            <span>YÊU CẦU</span><span>TRẠNG THÁI</span><span>NGÀY TẠO</span><span />
+          </div>
+          {visible.map(ticket => <TicketRow key={ticket.ticketId} ticket={ticket} onOpen={onOpen} />)}
+        </div>
+
+        {!busy && !visible.length && !error && (
+          <EmptyState search={search} filter={filter} hasMore={Boolean(cursor)} onCreate={onCreate} />
+        )}
+        {busy && (
+          <div className="list-loading" role="status"><Loader2 className="spin" size={20} />Đang tải yêu cầu…</div>
+        )}
+
+        <div className="panel-bottom">
+          <small>Yêu cầu mới nhất hiển thị trước</small>
+          {cursor && <button className="secondary" disabled={busy} onClick={() => load(true)}>Tải thêm</button>}
+        </div>
+      </section>
+
+      <div className="assurance">
+        <ShieldCheck size={18} />
+        <span>
+          {staff
+            ? 'Bạn đang sử dụng quyền nhân viên hỗ trợ.'
+            : 'Chỉ thành viên công ty bạn và đội ngũ hỗ trợ được truy cập yêu cầu.'}
+        </span>
+      </div>
+    </>
+  );
+}
