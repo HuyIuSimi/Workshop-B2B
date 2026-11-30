@@ -91,3 +91,11 @@ def test_config_phase_refuses_missing_stack(tmp_path):
     args = deploy.parse_args(['--phase', 'config', '--region', 'ap-southeast-2'])
     with pytest.raises(RuntimeError, match='not found'):
         deploy.write_config_from_stack(cf, args, 'bucket', tmp_path / 'd.json')
+
+
+def test_lambda_archive_contains_both_modules_and_is_deterministic():
+    import io
+    import zipfile
+    first, second = deploy.lambda_archive(), deploy.lambda_archive()
+    assert first == second
+    assert zipfile.ZipFile(io.BytesIO(first)).namelist() == ['app.py', 'realtime.py']

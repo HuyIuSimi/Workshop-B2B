@@ -33,7 +33,8 @@ SPA_REWRITE_SOURCE = '</^[^.]+$|\\.(?!(css|gif|ico|jpg|jpeg|js|png|txt|svg|woff|
 CONTENT_SECURITY_POLICY = (
     "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; img-src 'self' data:; "
     "font-src 'self' https://fonts.gstatic.com; "
-    "connect-src 'self' https://*.execute-api.${AWS::Region}.amazonaws.com https://cognito-idp.${AWS::Region}.amazonaws.com; "
+    "connect-src 'self' https://*.execute-api.${AWS::Region}.amazonaws.com https://cognito-idp.${AWS::Region}.amazonaws.com "
+    "wss://${WsApi}.execute-api.${AWS::Region}.amazonaws.com; "
     "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 )
 
@@ -110,10 +111,14 @@ def policy_document(*statements):
     return {'Version': '2012-10-17', 'Statement': list(statements)}
 
 
-def alarm(description, namespace, metric, dimensions, threshold=1, statistic='Sum', period=60, evaluations=1):
-    """Standard alarm that notifies the alert topic on breach and on recovery."""
+def alarm(description, namespace, metric, dimensions, threshold=1, statistic='Sum', period=60, evaluations=1,
+          name=None):
+    """Standard alarm that notifies the alert topic on breach and on recovery.
+
+    `name` defaults to the metric so existing alarm names stay stable; pass it when a
+    second alarm watches the same metric (e.g. Errors of another function)."""
     return resource('CloudWatch::Alarm', {
-        'AlarmName': sub('${AWS::StackName}-' + metric.lower()),
+        'AlarmName': sub('${AWS::StackName}-' + (name or metric.lower())),
         'AlarmDescription': description,
         'Namespace': namespace,
         'MetricName': metric,
@@ -156,6 +161,15 @@ def dashboard_body():
         widget(12, 12, 'DynamoDB throttle events', [
             ['AWS/DynamoDB', 'ReadThrottleEvents', *table],
             ['AWS/DynamoDB', 'WriteThrottleEvents', *table]]),
+        widget(0, 18, 'WebSocket connects / messages / errors', [
+            ['AWS/ApiGateway', metric, 'ApiId', '${WsApi}', 'Stage', '${WsStage}']
+            for metric in ('ConnectCount', 'MessageCount', 'ClientError', 'ExecutionError')]),
+        widget(12, 18, 'Realtime notifier invocations / errors', [
+            ['AWS/Lambda', 'Invocations', 'FunctionName', '${NotifyFunction}'],
+            ['AWS/Lambda', 'Errors', 'FunctionName', '${NotifyFunction}'],
+            ['AWS/Lambda', 'Errors', 'FunctionName', '${WsFunction}']]),
+        widget(0, 24, 'Notifier stream IteratorAge max (ms)', [
+            ['AWS/Lambda', 'IteratorAge', 'FunctionName', '${NotifyFunction}']], 'Maximum'),
     ]})
 
 
@@ -180,6 +194,8 @@ def data_resources():
              'Projection': {'ProjectionType': 'ALL'}}
             for name, key in gsis],
         'SSESpecification': {'SSEEnabled': True},
+        # Feeds the realtime notifier. NEW_IMAGE carries companyId, so no extra read is needed.
+        'StreamSpecification': {'StreamViewType': 'NEW_IMAGE'},
         'PointInTimeRecoverySpecification': {'PointInTimeRecoveryEnabled': True},
         'TimeToLiveSpecification': {'AttributeName': 'expiresAt', 'Enabled': True},
         'Tags': tags()},
@@ -363,6 +379,152 @@ def api_resources():
     return r
 
 
+def lambda_role(log_group, *statements, why):
+    """Execution role: the given statements plus its own log group and X-Ray segments."""
+    return resource('IAM::Role', {
+        'AssumeRolePolicyDocument': policy_document(
+            {'Effect': 'Allow', 'Principal': {'Service': 'lambda.amazonaws.com'}, 'Action': 'sts:AssumeRole'}),
+        'Policies': [{'PolicyName': 'ServiceDeskRealtime', 'PolicyDocument': policy_document(
+            *statements,
+            {'Effect': 'Allow', 'Action': ['logs:CreateLogStream', 'logs:PutLogEvents'], 'Resource': arn(log_group)},
+            {'Effect': 'Allow', 'Action': ['xray:PutTraceSegments', 'xray:PutTelemetryRecords'], 'Resource': '*'})}]},
+        why=why)
+
+
+def leading_keys(*prefixes):
+    """Restrict DynamoDB item access to partition keys with these prefixes."""
+    return {'ForAllValues:StringLike': {'dynamodb:LeadingKeys': list(prefixes)}}
+
+
+def realtime_function(name, handler, role, log_group, timeout, variables, why):
+    return resource('Lambda::Function', {
+        'FunctionName': sub('${AWS::StackName}-' + name),
+        'Runtime': 'python3.13',
+        'Handler': handler,
+        'Role': arn(role),
+        'MemorySize': 256,
+        'Timeout': timeout,
+        'Architectures': ['arm64'],
+        'TracingConfig': {'Mode': 'Active'},
+        'Code': {'S3Bucket': ref('CodeBucket'), 'S3Key': ref('CodeKey')},
+        'Environment': {'Variables': {'TABLE_NAME': ref('Table'), **variables}}},
+        DependsOn=log_group, why=why)
+
+
+# Stream records the notifier needs: new ticket (META at version 1) and every ticket event.
+# A status change also MODIFYs META, which is skipped here to avoid a duplicate push.
+STREAM_FILTERS = [
+    {'dynamodb': {'Keys': {'pk': {'S': [{'prefix': 'TICKET#'}]}, 'sk': {'S': [{'prefix': 'EVENT#'}]}}}},
+    {'dynamodb': {'Keys': {'pk': {'S': [{'prefix': 'TICKET#'}]}, 'sk': {'S': ['META']}},
+                  'NewImage': {'version': {'N': ['1']}}}},
+]
+
+
+def realtime_resources():
+    """Realtime push: WebSocket API with a Cognito-backed authorizer, and a DynamoDB Streams notifier."""
+    r = {}
+    lambda_uri = 'arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${WsFunction.Arn}/invocations'
+    for log_group, name in [('WsLogGroup', 'ws'), ('NotifyLogGroup', 'notify')]:
+        r[log_group] = resource('Logs::LogGroup', {
+            'LogGroupName': sub('/aws/lambda/${AWS::StackName}-' + name), 'RetentionInDays': 14})
+
+    r['WsRole'] = lambda_role(
+        'WsLogGroup',
+        {'Effect': 'Allow', 'Action': ['dynamodb:GetItem'], 'Resource': arn('Table'),
+         'Condition': leading_keys('USER#*')},
+        {'Effect': 'Allow', 'Action': ['dynamodb:PutItem', 'dynamodb:DeleteItem'], 'Resource': arn('Table'),
+         'Condition': leading_keys('WSCONN#*')},
+        why='Authorizer reads only user profiles; $connect/$disconnect write only WSCONN# items. '
+            'cognito-idp:GetUser is authorized by the access token itself, not IAM.')
+    r['NotifyRole'] = lambda_role(
+        'NotifyLogGroup',
+        {'Effect': 'Allow',
+         'Action': ['dynamodb:DescribeStream', 'dynamodb:GetRecords', 'dynamodb:GetShardIterator',
+                    'dynamodb:ListStreams'],
+         'Resource': sub('${Table.Arn}/stream/*')},
+        {'Effect': 'Allow', 'Action': ['dynamodb:Query', 'dynamodb:DeleteItem'], 'Resource': arn('Table'),
+         'Condition': leading_keys('WSCONN#*')},
+        {'Effect': 'Allow', 'Action': ['execute-api:ManageConnections'],
+         'Resource': sub('arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${WsApi}/${WsStage}/POST/@connections/*')},
+        why='Notifier reads the stream, looks up and prunes WSCONN# items, and may only post to this API stage.')
+
+    r['WsFunction'] = realtime_function(
+        'ws', 'realtime.ws_handler', 'WsRole', 'WsLogGroup', 10,
+        {'USER_POOL_ID': ref('Pool'), 'CLIENT_ID': ref('PoolClient')},
+        why='One function serves the $connect REQUEST authorizer and the $connect/$disconnect routes.')
+    r['NotifyFunction'] = realtime_function(
+        'notify', 'realtime.notify_handler', 'NotifyRole', 'NotifyLogGroup', 30,
+        {'WS_ENDPOINT': sub('https://${WsApi}.execute-api.${AWS::Region}.amazonaws.com/${WsStage}')},
+        why='Turns ticket writes into "ticket changed" hints. Frames carry no ticket data; clients re-read via REST.')
+
+    r['WsApi'] = resource('ApiGatewayV2::Api', {
+        'Name': sub('${AWS::StackName}-ws'),
+        'ProtocolType': 'WEBSOCKET',
+        'RouteSelectionExpression': '$request.body.action'},
+        why='Server push to browsers without polling; only $connect/$disconnect exist, clients never send actions.')
+    r['WsAuthorizer'] = resource('ApiGatewayV2::Authorizer', {
+        'ApiId': ref('WsApi'),
+        'Name': 'CognitoAccessToken',
+        'AuthorizerType': 'REQUEST',
+        'IdentitySource': ['route.request.querystring.token'],
+        'AuthorizerUri': sub(lambda_uri)},
+        why='WebSocket APIs have no JWT authorizer. Browsers cannot set headers on WebSocket, so the access token '
+            'travels in the query string over TLS and is verified by Cognito GetUser.',
+        must='No connection without a valid access token of this user pool and app client.')
+    r['WsIntegration'] = resource('ApiGatewayV2::Integration', {
+        'ApiId': ref('WsApi'),
+        'IntegrationType': 'AWS_PROXY',
+        'IntegrationUri': sub(lambda_uri)})
+    r['WsRouteConnect'] = resource('ApiGatewayV2::Route', {
+        'ApiId': ref('WsApi'),
+        'RouteKey': '$connect',
+        'AuthorizationType': 'CUSTOM',
+        'AuthorizerId': ref('WsAuthorizer'),
+        'Target': sub('integrations/${WsIntegration}')})
+    r['WsRouteDisconnect'] = resource('ApiGatewayV2::Route', {
+        'ApiId': ref('WsApi'),
+        'RouteKey': '$disconnect',
+        'AuthorizationType': 'NONE',
+        'Target': sub('integrations/${WsIntegration}')})
+    r['WsStage'] = resource('ApiGatewayV2::Stage', {
+        'ApiId': ref('WsApi'),
+        'StageName': 'live',
+        'AutoDeploy': True,
+        'DefaultRouteSettings': {'ThrottlingBurstLimit': 10, 'ThrottlingRateLimit': 5}},
+        DependsOn=['WsRouteConnect', 'WsRouteDisconnect'],
+        why='Throttling caps connection attempts. Lambda functions log structured, token-free events instead.',
+        must='Do not enable execution logging or data trace: the query string carries the access token.')
+    r['WsPermission'] = resource('Lambda::Permission', {
+        'Action': 'lambda:InvokeFunction',
+        'FunctionName': ref('WsFunction'),
+        'Principal': 'apigateway.amazonaws.com',
+        'SourceArn': sub('arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${WsApi}/*')})
+    r['NotifyStream'] = resource('Lambda::EventSourceMapping', {
+        'EventSourceArn': {'Fn::GetAtt': ['Table', 'StreamArn']},
+        'FunctionName': ref('NotifyFunction'),
+        'StartingPosition': 'LATEST',
+        'BatchSize': 100,
+        'MaximumBatchingWindowInSeconds': 0,
+        'MaximumRetryAttempts': 2,
+        'MaximumRecordAgeInSeconds': 60,
+        'BisectBatchOnFunctionError': True,
+        'FilterCriteria': {'Filters': [{'Pattern': json.dumps(f)} for f in STREAM_FILTERS]}},
+        why='Event-driven fan-out decoupled from the API path. Hints older than 60 s are dropped: clients '
+            'resync over REST when they (re)connect, so no DLQ is needed.')
+
+    r['WsErrorAlarm'] = alarm(
+        'ServiceDesk WebSocket authorizer/connect Lambda raised errors. Check /aws/lambda/<stack>-ws logs.',
+        'AWS/Lambda', 'Errors', [{'Name': 'FunctionName', 'Value': ref('WsFunction')}], name='ws-errors')
+    r['NotifyErrorAlarm'] = alarm(
+        'ServiceDesk realtime notifier raised errors. Check /aws/lambda/<stack>-notify logs.',
+        'AWS/Lambda', 'Errors', [{'Name': 'FunctionName', 'Value': ref('NotifyFunction')}], name='notify-errors')
+    r['NotifyIteratorAgeAlarm'] = alarm(
+        'ServiceDesk realtime notifier is falling behind the DynamoDB stream (IteratorAge >= 30 s).',
+        'AWS/Lambda', 'IteratorAge', [{'Name': 'FunctionName', 'Value': ref('NotifyFunction')}],
+        threshold=30000, statistic='Maximum', name='notify-iterator-age')
+    return r
+
+
 def hosting_resources():
     """Amplify static hosting for the SPA with security headers."""
     r = {}
@@ -411,13 +573,18 @@ def outputs():
         'WebsiteUrl': {'Value': sub('https://main.${Hosting.DefaultDomain}')},
         'ApiId': {'Value': ref('Api')},
         'AlertTopicArn': {'Value': ref('AlertTopic')},
+        'WebSocketUrl': {'Value': sub('wss://${WsApi}.execute-api.${AWS::Region}.amazonaws.com/${WsStage}')},
+        'WsApiId': {'Value': ref('WsApi')},
+        'WsFunctionName': {'Value': ref('WsFunction')},
+        'NotifyFunctionName': {'Value': ref('NotifyFunction')},
         'DashboardUrl': {'Value': sub('https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home'
                                       '?region=${AWS::Region}#dashboards:name=${Dashboard}')},
     }
 
 
 def template():
-    resources = {**data_resources(), **auth_resources(), **api_resources(), **hosting_resources()}
+    resources = {**data_resources(), **auth_resources(), **api_resources(), **realtime_resources(),
+                 **hosting_resources()}
     return {
         'AWSTemplateFormatVersion': '2010-09-09',
         'Description': 'ServiceDesk workshop: authenticated B2B support portal',

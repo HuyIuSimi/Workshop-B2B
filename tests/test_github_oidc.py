@@ -73,3 +73,11 @@ def test_deploy_role_cannot_edit_itself():
     """Its name must fall outside the ${AppStackName}-* prefix that the IAM statements may manage."""
     name = RES['DeployRole']['Properties']['RoleName']['Fn::Sub']
     assert name.startswith('github-deploy-')
+
+
+def test_event_source_mapping_create_is_scoped_to_app_functions():
+    create = [s for s in statements() if s['Action'] == 'lambda:CreateEventSourceMapping']
+    assert len(create) == 1
+    arn_like = create[0]['Condition']['ArnLike']['lambda:FunctionArn']['Fn::Sub']
+    assert arn_like.endswith(':function:${AppStackName}-*')
+    assert create[0]['Condition']['StringEquals']['aws:RequestedRegion'] == {'Fn::Ref': 'AWS::Region'}

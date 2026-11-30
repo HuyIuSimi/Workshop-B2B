@@ -3,6 +3,7 @@ import {ArrowLeft, CheckCircle2, Clock3, Loader2, RefreshCw, Send, ShieldCheck} 
 import {api} from '../auth';
 import {COMMENT_MAX, NEXT_STATUS, categories, formatDate, isStaff, ticketCode} from '../constants';
 import {useAction} from '../hooks/useAction';
+import {useRealtime} from '../hooks/useRealtime';
 import type {Detail, Profile, Ticket} from '../types';
 import {Badge, ErrorBox} from './common';
 import {Timeline} from './Timeline';
@@ -55,6 +56,12 @@ export function TicketDetail({ticketId, profile, onBack, notify}: Props) {
   useEffect(() => {
     void load();
   }, [ticketId]);
+
+  // The other party commented or changed status: refetch (the reply being typed is kept).
+  useRealtime(
+    event => event.type === 'resync' || (event.type === 'ticket.changed' && event.ticketId === ticketId),
+    () => void load(),
+  );
 
   function send(event: React.FormEvent) {
     event.preventDefault();

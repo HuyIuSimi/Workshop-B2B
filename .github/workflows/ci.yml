@@ -43,6 +43,7 @@ jobs:
           VITE_API_URL: https://example.invalid
           VITE_USER_POOL_ID: ap-southeast-2_example
           VITE_USER_POOL_CLIENT_ID: example
+          VITE_WS_URL: wss://example.invalid/live
 
   backend:
     name: Backend tests and CloudFormation lint

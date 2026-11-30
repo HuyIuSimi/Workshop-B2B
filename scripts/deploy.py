@@ -134,12 +134,23 @@ def ensure_artifact_bucket(s3, bucket, region, stack):
                                                              {'Key': 'Stack', 'Value': stack}]})
 
 
-def package_lambda(s3, bucket):
-    """Zip backend/app.py, upload it under a content-hash key and return that key."""
+LAMBDA_MODULES = ('app.py', 'realtime.py')
+
+
+def lambda_archive():
+    """Zip the backend modules deterministically (fixed order and timestamps) so the hash only changes with code."""
     archive = io.BytesIO()
     with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as zipped:
-        zipped.write(ROOT / 'backend' / 'app.py', 'app.py')
-    code = archive.getvalue()
+        for name in LAMBDA_MODULES:
+            info = zipfile.ZipInfo(name, date_time=(2020, 1, 1, 0, 0, 0))
+            info.external_attr = 0o644 << 16
+            zipped.writestr(info, (ROOT / 'backend' / name).read_bytes(), zipfile.ZIP_DEFLATED)
+    return archive.getvalue()
+
+
+def package_lambda(s3, bucket):
+    """Zip the backend modules, upload under a content-hash key and return that key."""
+    code = lambda_archive()
     key = 'lambda/' + hashlib.sha256(code).hexdigest() + '.zip'
     s3.put_object(Bucket=bucket, Key=key, Body=code, ContentType='application/zip')
     return key
@@ -223,7 +234,8 @@ def build_frontend(outputs):
     """Run the Vite build against the stack outputs and return dist/ as zip bytes."""
     env = os.environ.copy()
     env.update({'VITE_API_URL': outputs['ApiUrl'], 'VITE_USER_POOL_ID': outputs['UserPoolId'],
-                'VITE_USER_POOL_CLIENT_ID': outputs['UserPoolClientId']})
+                'VITE_USER_POOL_CLIENT_ID': outputs['UserPoolClientId'],
+                'VITE_WS_URL': outputs.get('WebSocketUrl', '')})
     npm = 'npm.cmd' if os.name == 'nt' else 'npm'
     subprocess.run([npm, 'run', 'build'], cwd=ROOT, env=env, check=True)
     dist = ROOT / 'dist'

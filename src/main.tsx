@@ -4,6 +4,7 @@ import {CheckCircle2, Loader2} from 'lucide-react';
 import {api, hasSession, logout} from './auth';
 import {NOTICE_MS, TICKET_PATH, errorMessage} from './constants';
 import {usePath} from './hooks/usePath';
+import {startRealtime, stopRealtime} from './realtime';
 import type {Profile, Ticket} from './types';
 import {AppShell} from './components/AppShell';
 import {Brand, ErrorBox} from './components/common';
@@ -43,6 +44,14 @@ function App() {
   useEffect(() => {
     if (authenticated) api<Profile>('/me').then(setProfile).catch(e => setError(errorMessage(e)));
   }, [authenticated, revision]);
+
+  // Realtime push runs while a signed-in profile is loaded; it stops on sign-out.
+  const signedIn = Boolean(profile);
+  useEffect(() => {
+    if (!signedIn) return;
+    startRealtime();
+    return stopRealtime;
+  }, [signedIn]);
 
   useEffect(() => {
     if (!notice) return;

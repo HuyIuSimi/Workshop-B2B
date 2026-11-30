@@ -148,3 +148,12 @@ def test_status_filter_and_comment_validation(app):
     assert call(app,'GET /tickets',query={'status':'RESOLVED'})[1]['items'] == []
     assert call(app,'GET /tickets',query={'status':'NEW'})[1]['items'][0]['ticketId'] == ticket['ticketId']
     assert call(app,'POST /tickets/{ticketId}/comments',body={'message':' '},tid=ticket['ticketId'])[0] == 400
+
+
+def test_events_carry_company_for_realtime_routing(app):
+    status, ticket = call(app, 'POST /tickets', body={'title': 'Printer', 'description': 'Offline', 'category': 'PRINTER'})
+    assert status == 201
+    call(app, 'POST /tickets/{ticketId}/comments', body={'message': 'Any update?'}, tid=ticket['ticketId'])
+    events = app.table.query(KeyConditionExpression=boto3.dynamodb.conditions.Key('pk').eq('TICKET#' + ticket['ticketId'])
+                             & boto3.dynamodb.conditions.Key('sk').begins_with('EVENT#'))['Items']
+    assert events and all(e['companyId'] == 'a' for e in events)

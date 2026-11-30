@@ -1,6 +1,8 @@
 import type {ReactNode} from 'react';
 import {ChevronRight, LayoutList, LogOut, ShieldCheck} from 'lucide-react';
 import {isStaff} from '../constants';
+import {useRealtimeStatus} from '../hooks/useRealtime';
+import {realtimeEnabled} from '../realtime';
 import type {Profile} from '../types';
 import {Brand} from './common';
 
@@ -39,6 +41,19 @@ function Sidebar({profile, onHome, onSignout}: Pick<Props, 'profile' | 'onHome' 
   );
 }
 
+const LIVE_LABELS = {off: '', connecting: 'Đang kết nối…', live: 'Trực tiếp', reconnecting: 'Đang kết nối lại…'};
+
+/** Small indicator of the realtime connection; hidden when realtime is not configured. */
+function LiveStatus() {
+  const status = useRealtimeStatus();
+  if (!realtimeEnabled || status === 'off') return null;
+  return (
+    <span className={'live-chip ' + status} role="status" title="Cập nhật tự động không cần tải lại trang">
+      <span className="live-dot" />{LIVE_LABELS[status]}
+    </span>
+  );
+}
+
 export function AppShell({profile, pageTitle, onHome, onSignout, overlays, children}: Props) {
   return (
     <div className="app-shell">
@@ -46,7 +61,10 @@ export function AppShell({profile, pageTitle, onHome, onSignout, overlays, child
       <div className="main-shell">
         <header className="topbar">
           <span>Không gian hỗ trợ <ChevronRight size={14} /> <strong>{pageTitle}</strong></span>
-          <span className="workspace-chip">{isStaff(profile) ? 'Đội ngũ ServiceDesk' : profile.companyName}</span>
+          <span className="topbar-chips">
+            <LiveStatus />
+            <span className="workspace-chip">{isStaff(profile) ? 'Đội ngũ ServiceDesk' : profile.companyName}</span>
+          </span>
         </header>
         <main className="content">{children}</main>
         <footer>

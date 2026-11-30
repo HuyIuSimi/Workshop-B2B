@@ -4,6 +4,7 @@ import {api} from '../auth';
 import {PAGE_SIZE, categories, errorMessage, formatDate, isStaff, statuses, ticketCode} from '../constants';
 import type {Profile, Ticket, TicketPage} from '../types';
 import {Badge, ErrorBox} from './common';
+import {useRealtime} from '../hooks/useRealtime';
 
 type Props = {
   onOpen: (ticketId: string) => void;
@@ -93,6 +94,12 @@ export function TicketList({onOpen, onCreate, profile}: Props) {
       sequence.current++;
     };
   }, [filter]);
+
+  // New tickets and status changes alter the list; comments do not.
+  useRealtime(
+    event => event.type === 'resync' || (event.type === 'ticket.changed' && event.kind !== 'comment'),
+    () => void load(),
+  );
 
   const visible = items.filter(ticket => matches(ticket, search));
 

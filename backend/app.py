@@ -241,7 +241,9 @@ def detail(user, ticket_id, query):
 
 def _new_event(user, item, event_type):
     timestamp = now()
+    # companyId lets the realtime notifier (DynamoDB Streams) route the change to the owning company.
     return {'pk': item['pk'], 'sk': 'EVENT#' + timestamp + '#' + uuid.uuid4().hex,
+            'companyId': item['companyId'],
             'createdAt': timestamp, 'authorName': user['name'], 'authorId': user['sub'],
             'authorRole': user['role'], 'type': event_type}
 

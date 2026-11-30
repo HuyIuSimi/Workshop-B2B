@@ -95,6 +95,9 @@
         "SSESpecification": {
           "SSEEnabled": true
         },
+        "StreamSpecification": {
+          "StreamViewType": "NEW_IMAGE"
+        },
         "PointInTimeRecoverySpecification": {
           "PointInTimeRecoveryEnabled": true
         },
@@ -865,13 +868,571 @@
           "Fn::Sub": "${AWS::StackName}-ops"
         },
         "DashboardBody": {
-          "Fn::Sub": "{\"widgets\": [{\"type\": \"metric\", \"x\": 0, \"y\": 0, \"width\": 12, \"height\": 6, \"properties\": {\"title\": \"HTTP API requests / 4xx / 5xx\", \"region\": \"${AWS::Region}\", \"stat\": \"Sum\", \"period\": 60, \"view\": \"timeSeries\", \"metrics\": [[\"AWS/ApiGateway\", \"Count\", \"ApiId\", \"${Api}\"], [\"AWS/ApiGateway\", \"4xx\", \"ApiId\", \"${Api}\"], [\"AWS/ApiGateway\", \"5xx\", \"ApiId\", \"${Api}\"]]}}, {\"type\": \"metric\", \"x\": 12, \"y\": 0, \"width\": 12, \"height\": 6, \"properties\": {\"title\": \"HTTP API latency p95 (ms)\", \"region\": \"${AWS::Region}\", \"stat\": \"p95\", \"period\": 60, \"view\": \"timeSeries\", \"metrics\": [[\"AWS/ApiGateway\", \"Latency\", \"ApiId\", \"${Api}\"]]}}, {\"type\": \"metric\", \"x\": 0, \"y\": 6, \"width\": 12, \"height\": 6, \"properties\": {\"title\": \"Lambda invocations / errors / throttles\", \"region\": \"${AWS::Region}\", \"stat\": \"Sum\", \"period\": 60, \"view\": \"timeSeries\", \"metrics\": [[\"AWS/Lambda\", \"Invocations\", \"FunctionName\", \"${Function}\"], [\"AWS/Lambda\", \"Errors\", \"FunctionName\", \"${Function}\"], [\"AWS/Lambda\", \"Throttles\", \"FunctionName\", \"${Function}\"]]}}, {\"type\": \"metric\", \"x\": 12, \"y\": 6, \"width\": 12, \"height\": 6, \"properties\": {\"title\": \"Lambda duration p95 (ms)\", \"region\": \"${AWS::Region}\", \"stat\": \"p95\", \"period\": 60, \"view\": \"timeSeries\", \"metrics\": [[\"AWS/Lambda\", \"Duration\", \"FunctionName\", \"${Function}\"]]}}, {\"type\": \"metric\", \"x\": 0, \"y\": 12, \"width\": 12, \"height\": 6, \"properties\": {\"title\": \"DynamoDB consumed capacity\", \"region\": \"${AWS::Region}\", \"stat\": \"Sum\", \"period\": 60, \"view\": \"timeSeries\", \"metrics\": [[\"AWS/DynamoDB\", \"ConsumedReadCapacityUnits\", \"TableName\", \"${Table}\"], [\"AWS/DynamoDB\", \"ConsumedWriteCapacityUnits\", \"TableName\", \"${Table}\"]]}}, {\"type\": \"metric\", \"x\": 12, \"y\": 12, \"width\": 12, \"height\": 6, \"properties\": {\"title\": \"DynamoDB throttle events\", \"region\": \"${AWS::Region}\", \"stat\": \"Sum\", \"period\": 60, \"view\": \"timeSeries\", \"metrics\": [[\"AWS/DynamoDB\", \"ReadThrottleEvents\", \"TableName\", \"${Table}\"], [\"AWS/DynamoDB\", \"WriteThrottleEvents\", \"TableName\", \"${Table}\"]]}}]}"
+          "Fn::Sub": "{\"widgets\": [{\"type\": \"metric\", \"x\": 0, \"y\": 0, \"width\": 12, \"height\": 6, \"properties\": {\"title\": \"HTTP API requests / 4xx / 5xx\", \"region\": \"${AWS::Region}\", \"stat\": \"Sum\", \"period\": 60, \"view\": \"timeSeries\", \"metrics\": [[\"AWS/ApiGateway\", \"Count\", \"ApiId\", \"${Api}\"], [\"AWS/ApiGateway\", \"4xx\", \"ApiId\", \"${Api}\"], [\"AWS/ApiGateway\", \"5xx\", \"ApiId\", \"${Api}\"]]}}, {\"type\": \"metric\", \"x\": 12, \"y\": 0, \"width\": 12, \"height\": 6, \"properties\": {\"title\": \"HTTP API latency p95 (ms)\", \"region\": \"${AWS::Region}\", \"stat\": \"p95\", \"period\": 60, \"view\": \"timeSeries\", \"metrics\": [[\"AWS/ApiGateway\", \"Latency\", \"ApiId\", \"${Api}\"]]}}, {\"type\": \"metric\", \"x\": 0, \"y\": 6, \"width\": 12, \"height\": 6, \"properties\": {\"title\": \"Lambda invocations / errors / throttles\", \"region\": \"${AWS::Region}\", \"stat\": \"Sum\", \"period\": 60, \"view\": \"timeSeries\", \"metrics\": [[\"AWS/Lambda\", \"Invocations\", \"FunctionName\", \"${Function}\"], [\"AWS/Lambda\", \"Errors\", \"FunctionName\", \"${Function}\"], [\"AWS/Lambda\", \"Throttles\", \"FunctionName\", \"${Function}\"]]}}, {\"type\": \"metric\", \"x\": 12, \"y\": 6, \"width\": 12, \"height\": 6, \"properties\": {\"title\": \"Lambda duration p95 (ms)\", \"region\": \"${AWS::Region}\", \"stat\": \"p95\", \"period\": 60, \"view\": \"timeSeries\", \"metrics\": [[\"AWS/Lambda\", \"Duration\", \"FunctionName\", \"${Function}\"]]}}, {\"type\": \"metric\", \"x\": 0, \"y\": 12, \"width\": 12, \"height\": 6, \"properties\": {\"title\": \"DynamoDB consumed capacity\", \"region\": \"${AWS::Region}\", \"stat\": \"Sum\", \"period\": 60, \"view\": \"timeSeries\", \"metrics\": [[\"AWS/DynamoDB\", \"ConsumedReadCapacityUnits\", \"TableName\", \"${Table}\"], [\"AWS/DynamoDB\", \"ConsumedWriteCapacityUnits\", \"TableName\", \"${Table}\"]]}}, {\"type\": \"metric\", \"x\": 12, \"y\": 12, \"width\": 12, \"height\": 6, \"properties\": {\"title\": \"DynamoDB throttle events\", \"region\": \"${AWS::Region}\", \"stat\": \"Sum\", \"period\": 60, \"view\": \"timeSeries\", \"metrics\": [[\"AWS/DynamoDB\", \"ReadThrottleEvents\", \"TableName\", \"${Table}\"], [\"AWS/DynamoDB\", \"WriteThrottleEvents\", \"TableName\", \"${Table}\"]]}}, {\"type\": \"metric\", \"x\": 0, \"y\": 18, \"width\": 12, \"height\": 6, \"properties\": {\"title\": \"WebSocket connects / messages / errors\", \"region\": \"${AWS::Region}\", \"stat\": \"Sum\", \"period\": 60, \"view\": \"timeSeries\", \"metrics\": [[\"AWS/ApiGateway\", \"ConnectCount\", \"ApiId\", \"${WsApi}\", \"Stage\", \"${WsStage}\"], [\"AWS/ApiGateway\", \"MessageCount\", \"ApiId\", \"${WsApi}\", \"Stage\", \"${WsStage}\"], [\"AWS/ApiGateway\", \"ClientError\", \"ApiId\", \"${WsApi}\", \"Stage\", \"${WsStage}\"], [\"AWS/ApiGateway\", \"ExecutionError\", \"ApiId\", \"${WsApi}\", \"Stage\", \"${WsStage}\"]]}}, {\"type\": \"metric\", \"x\": 12, \"y\": 18, \"width\": 12, \"height\": 6, \"properties\": {\"title\": \"Realtime notifier invocations / errors\", \"region\": \"${AWS::Region}\", \"stat\": \"Sum\", \"period\": 60, \"view\": \"timeSeries\", \"metrics\": [[\"AWS/Lambda\", \"Invocations\", \"FunctionName\", \"${NotifyFunction}\"], [\"AWS/Lambda\", \"Errors\", \"FunctionName\", \"${NotifyFunction}\"], [\"AWS/Lambda\", \"Errors\", \"FunctionName\", \"${WsFunction}\"]]}}, {\"type\": \"metric\", \"x\": 0, \"y\": 24, \"width\": 12, \"height\": 6, \"properties\": {\"title\": \"Notifier stream IteratorAge max (ms)\", \"region\": \"${AWS::Region}\", \"stat\": \"Maximum\", \"period\": 60, \"view\": \"timeSeries\", \"metrics\": [[\"AWS/Lambda\", \"IteratorAge\", \"FunctionName\", \"${NotifyFunction}\"]]}}]}"
         }
       },
       "Metadata": {
         "com.aws.cloudformation.Context": {
           "why": "One screen for the demo: API traffic and errors, Lambda health and latency, DynamoDB capacity and throttles."
         }
+      }
+    },
+    "WsLogGroup": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "LogGroupName": {
+          "Fn::Sub": "/aws/lambda/${AWS::StackName}-ws"
+        },
+        "RetentionInDays": 14
+      }
+    },
+    "NotifyLogGroup": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "LogGroupName": {
+          "Fn::Sub": "/aws/lambda/${AWS::StackName}-notify"
+        },
+        "RetentionInDays": 14
+      }
+    },
+    "WsRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "ServiceDeskRealtime",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:GetItem"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "Table",
+                      "Arn"
+                    ]
+                  },
+                  "Condition": {
+                    "ForAllValues:StringLike": {
+                      "dynamodb:LeadingKeys": [
+                        "USER#*"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:PutItem",
+                    "dynamodb:DeleteItem"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "Table",
+                      "Arn"
+                    ]
+                  },
+                  "Condition": {
+                    "ForAllValues:StringLike": {
+                      "dynamodb:LeadingKeys": [
+                        "WSCONN#*"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "WsLogGroup",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "xray:PutTraceSegments",
+                    "xray:PutTelemetryRecords"
+                  ],
+                  "Resource": "*"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Authorizer reads only user profiles; $connect/$disconnect write only WSCONN# items. cognito-idp:GetUser is authorized by the access token itself, not IAM."
+        }
+      }
+    },
+    "NotifyRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "ServiceDeskRealtime",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:DescribeStream",
+                    "dynamodb:GetRecords",
+                    "dynamodb:GetShardIterator",
+                    "dynamodb:ListStreams"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "${Table.Arn}/stream/*"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:Query",
+                    "dynamodb:DeleteItem"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "Table",
+                      "Arn"
+                    ]
+                  },
+                  "Condition": {
+                    "ForAllValues:StringLike": {
+                      "dynamodb:LeadingKeys": [
+                        "WSCONN#*"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "execute-api:ManageConnections"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${WsApi}/${WsStage}/POST/@connections/*"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "NotifyLogGroup",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "xray:PutTraceSegments",
+                    "xray:PutTelemetryRecords"
+                  ],
+                  "Resource": "*"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Notifier reads the stream, looks up and prunes WSCONN# items, and may only post to this API stage."
+        }
+      }
+    },
+    "WsFunction": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "FunctionName": {
+          "Fn::Sub": "${AWS::StackName}-ws"
+        },
+        "Runtime": "python3.13",
+        "Handler": "realtime.ws_handler",
+        "Role": {
+          "Fn::GetAtt": [
+            "WsRole",
+            "Arn"
+          ]
+        },
+        "MemorySize": 256,
+        "Timeout": 10,
+        "Architectures": [
+          "arm64"
+        ],
+        "TracingConfig": {
+          "Mode": "Active"
+        },
+        "Code": {
+          "S3Bucket": {
+            "Ref": "CodeBucket"
+          },
+          "S3Key": {
+            "Ref": "CodeKey"
+          }
+        },
+        "Environment": {
+          "Variables": {
+            "TABLE_NAME": {
+              "Ref": "Table"
+            },
+            "USER_POOL_ID": {
+              "Ref": "Pool"
+            },
+            "CLIENT_ID": {
+              "Ref": "PoolClient"
+            }
+          }
+        }
+      },
+      "DependsOn": "WsLogGroup",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "One function serves the $connect REQUEST authorizer and the $connect/$disconnect routes."
+        }
+      }
+    },
+    "NotifyFunction": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "FunctionName": {
+          "Fn::Sub": "${AWS::StackName}-notify"
+        },
+        "Runtime": "python3.13",
+        "Handler": "realtime.notify_handler",
+        "Role": {
+          "Fn::GetAtt": [
+            "NotifyRole",
+            "Arn"
+          ]
+        },
+        "MemorySize": 256,
+        "Timeout": 30,
+        "Architectures": [
+          "arm64"
+        ],
+        "TracingConfig": {
+          "Mode": "Active"
+        },
+        "Code": {
+          "S3Bucket": {
+            "Ref": "CodeBucket"
+          },
+          "S3Key": {
+            "Ref": "CodeKey"
+          }
+        },
+        "Environment": {
+          "Variables": {
+            "TABLE_NAME": {
+              "Ref": "Table"
+            },
+            "WS_ENDPOINT": {
+              "Fn::Sub": "https://${WsApi}.execute-api.${AWS::Region}.amazonaws.com/${WsStage}"
+            }
+          }
+        }
+      },
+      "DependsOn": "NotifyLogGroup",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Turns ticket writes into \"ticket changed\" hints. Frames carry no ticket data; clients re-read via REST."
+        }
+      }
+    },
+    "WsApi": {
+      "Type": "AWS::ApiGatewayV2::Api",
+      "Properties": {
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-ws"
+        },
+        "ProtocolType": "WEBSOCKET",
+        "RouteSelectionExpression": "$request.body.action"
+      },
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Server push to browsers without polling; only $connect/$disconnect exist, clients never send actions."
+        }
+      }
+    },
+    "WsAuthorizer": {
+      "Type": "AWS::ApiGatewayV2::Authorizer",
+      "Properties": {
+        "ApiId": {
+          "Ref": "WsApi"
+        },
+        "Name": "CognitoAccessToken",
+        "AuthorizerType": "REQUEST",
+        "IdentitySource": [
+          "route.request.querystring.token"
+        ],
+        "AuthorizerUri": {
+          "Fn::Sub": "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${WsFunction.Arn}/invocations"
+        }
+      },
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "WebSocket APIs have no JWT authorizer. Browsers cannot set headers on WebSocket, so the access token travels in the query string over TLS and is verified by Cognito GetUser.",
+          "must": "No connection without a valid access token of this user pool and app client."
+        }
+      }
+    },
+    "WsIntegration": {
+      "Type": "AWS::ApiGatewayV2::Integration",
+      "Properties": {
+        "ApiId": {
+          "Ref": "WsApi"
+        },
+        "IntegrationType": "AWS_PROXY",
+        "IntegrationUri": {
+          "Fn::Sub": "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${WsFunction.Arn}/invocations"
+        }
+      }
+    },
+    "WsRouteConnect": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "WsApi"
+        },
+        "RouteKey": "$connect",
+        "AuthorizationType": "CUSTOM",
+        "AuthorizerId": {
+          "Ref": "WsAuthorizer"
+        },
+        "Target": {
+          "Fn::Sub": "integrations/${WsIntegration}"
+        }
+      }
+    },
+    "WsRouteDisconnect": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "WsApi"
+        },
+        "RouteKey": "$disconnect",
+        "AuthorizationType": "NONE",
+        "Target": {
+          "Fn::Sub": "integrations/${WsIntegration}"
+        }
+      }
+    },
+    "WsStage": {
+      "Type": "AWS::ApiGatewayV2::Stage",
+      "Properties": {
+        "ApiId": {
+          "Ref": "WsApi"
+        },
+        "StageName": "live",
+        "AutoDeploy": true,
+        "DefaultRouteSettings": {
+          "ThrottlingBurstLimit": 10,
+          "ThrottlingRateLimit": 5
+        }
+      },
+      "DependsOn": [
+        "WsRouteConnect",
+        "WsRouteDisconnect"
+      ],
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Throttling caps connection attempts. Lambda functions log structured, token-free events instead.",
+          "must": "Do not enable execution logging or data trace: the query string carries the access token."
+        }
+      }
+    },
+    "WsPermission": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Ref": "WsFunction"
+        },
+        "Principal": "apigateway.amazonaws.com",
+        "SourceArn": {
+          "Fn::Sub": "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${WsApi}/*"
+        }
+      }
+    },
+    "NotifyStream": {
+      "Type": "AWS::Lambda::EventSourceMapping",
+      "Properties": {
+        "EventSourceArn": {
+          "Fn::GetAtt": [
+            "Table",
+            "StreamArn"
+          ]
+        },
+        "FunctionName": {
+          "Ref": "NotifyFunction"
+        },
+        "StartingPosition": "LATEST",
+        "BatchSize": 100,
+        "MaximumBatchingWindowInSeconds": 0,
+        "MaximumRetryAttempts": 2,
+        "MaximumRecordAgeInSeconds": 60,
+        "BisectBatchOnFunctionError": true,
+        "FilterCriteria": {
+          "Filters": [
+            {
+              "Pattern": "{\"dynamodb\": {\"Keys\": {\"pk\": {\"S\": [{\"prefix\": \"TICKET#\"}]}, \"sk\": {\"S\": [{\"prefix\": \"EVENT#\"}]}}}}"
+            },
+            {
+              "Pattern": "{\"dynamodb\": {\"Keys\": {\"pk\": {\"S\": [{\"prefix\": \"TICKET#\"}]}, \"sk\": {\"S\": [\"META\"]}}, \"NewImage\": {\"version\": {\"N\": [\"1\"]}}}}"
+            }
+          ]
+        }
+      },
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Event-driven fan-out decoupled from the API path. Hints older than 60 s are dropped: clients resync over REST when they (re)connect, so no DLQ is needed."
+        }
+      }
+    },
+    "WsErrorAlarm": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-ws-errors"
+        },
+        "AlarmDescription": "ServiceDesk WebSocket authorizer/connect Lambda raised errors. Check /aws/lambda/<stack>-ws logs.",
+        "Namespace": "AWS/Lambda",
+        "MetricName": "Errors",
+        "Dimensions": [
+          {
+            "Name": "FunctionName",
+            "Value": {
+              "Ref": "WsFunction"
+            }
+          }
+        ],
+        "Statistic": "Sum",
+        "Period": 60,
+        "EvaluationPeriods": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "AlarmActions": [
+          {
+            "Ref": "AlertTopic"
+          }
+        ],
+        "OKActions": [
+          {
+            "Ref": "AlertTopic"
+          }
+        ]
+      }
+    },
+    "NotifyErrorAlarm": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-notify-errors"
+        },
+        "AlarmDescription": "ServiceDesk realtime notifier raised errors. Check /aws/lambda/<stack>-notify logs.",
+        "Namespace": "AWS/Lambda",
+        "MetricName": "Errors",
+        "Dimensions": [
+          {
+            "Name": "FunctionName",
+            "Value": {
+              "Ref": "NotifyFunction"
+            }
+          }
+        ],
+        "Statistic": "Sum",
+        "Period": 60,
+        "EvaluationPeriods": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "AlarmActions": [
+          {
+            "Ref": "AlertTopic"
+          }
+        ],
+        "OKActions": [
+          {
+            "Ref": "AlertTopic"
+          }
+        ]
+      }
+    },
+    "NotifyIteratorAgeAlarm": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-notify-iterator-age"
+        },
+        "AlarmDescription": "ServiceDesk realtime notifier is falling behind the DynamoDB stream (IteratorAge >= 30 s).",
+        "Namespace": "AWS/Lambda",
+        "MetricName": "IteratorAge",
+        "Dimensions": [
+          {
+            "Name": "FunctionName",
+            "Value": {
+              "Ref": "NotifyFunction"
+            }
+          }
+        ],
+        "Statistic": "Maximum",
+        "Period": 60,
+        "EvaluationPeriods": 1,
+        "Threshold": 30000,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "AlarmActions": [
+          {
+            "Ref": "AlertTopic"
+          }
+        ],
+        "OKActions": [
+          {
+            "Ref": "AlertTopic"
+          }
+        ]
       }
     },
     "Hosting": {
@@ -889,7 +1450,7 @@
           }
         ],
         "CustomHeaders": {
-          "Fn::Sub": "customHeaders:\n  - pattern: \"**\"\n    headers:\n      - key: Content-Security-Policy\n        value: \"default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://*.execute-api.${AWS::Region}.amazonaws.com https://cognito-idp.${AWS::Region}.amazonaws.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'\"\n      - key: Strict-Transport-Security\n        value: \"max-age=31536000; includeSubDomains\"\n      - key: X-Content-Type-Options\n        value: \"nosniff\"\n      - key: Referrer-Policy\n        value: \"strict-origin-when-cross-origin\"\n      - key: X-Frame-Options\n        value: \"DENY\"\n"
+          "Fn::Sub": "customHeaders:\n  - pattern: \"**\"\n    headers:\n      - key: Content-Security-Policy\n        value: \"default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://*.execute-api.${AWS::Region}.amazonaws.com https://cognito-idp.${AWS::Region}.amazonaws.com wss://${WsApi}.execute-api.${AWS::Region}.amazonaws.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'\"\n      - key: Strict-Transport-Security\n        value: \"max-age=31536000; includeSubDomains\"\n      - key: X-Content-Type-Options\n        value: \"nosniff\"\n      - key: Referrer-Policy\n        value: \"strict-origin-when-cross-origin\"\n      - key: X-Frame-Options\n        value: \"DENY\"\n"
         }
       },
       "Metadata": {
@@ -960,6 +1521,26 @@
     "AlertTopicArn": {
       "Value": {
         "Ref": "AlertTopic"
+      }
+    },
+    "WebSocketUrl": {
+      "Value": {
+        "Fn::Sub": "wss://${WsApi}.execute-api.${AWS::Region}.amazonaws.com/${WsStage}"
+      }
+    },
+    "WsApiId": {
+      "Value": {
+        "Ref": "WsApi"
+      }
+    },
+    "WsFunctionName": {
+      "Value": {
+        "Ref": "WsFunction"
+      }
+    },
+    "NotifyFunctionName": {
+      "Value": {
+        "Ref": "NotifyFunction"
       }
     },
     "DashboardUrl": {
