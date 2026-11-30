@@ -261,6 +261,12 @@ Resources:
 
   ServicesPolicy:
     Type: AWS::IAM::ManagedPolicy
+    Metadata:
+      cfn-lint:
+        config:
+          # cfn-lint's action list lacks apigateway:TagResource/UntagResource, but IAM evaluates them:
+          # a live deploy of AWS::ApiGatewayV2::Stage was denied "apigateway:TagResource" without it.
+          ignore_checks: [W3037]
     Properties:
       ManagedPolicyName: !Sub github-deploy-${AppStackName}-services
       Description: Cognito, HTTP API, Amplify, SNS, CloudWatch and Budgets for the app stack.
@@ -295,6 +301,8 @@ Resources:
               - apigateway:PUT
               - apigateway:PATCH
               - apigateway:DELETE
+              - apigateway:TagResource
+              - apigateway:UntagResource
             Resource:
               - !Sub arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis
               - !Sub arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis/*
