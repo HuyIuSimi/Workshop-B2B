@@ -40,11 +40,27 @@ Chọn Lambda/HTTP API/DynamoDB On-demand vì tải nhỏ, không đều và kh�
 
 `CompanyIndex` truy vấn theo công ty; `StaffIndex` phục vụ nhân viên xem toàn bộ ticket. GSI cập nhật eventual consistency, vì vậy ticket mới có thể xuất hiện chậm trong danh sách; chi tiết dùng consistent read. TTL xóa bất đồng bộ, marker có thể tồn tại lâu hơn bảy ngày.
 
+### Cập nhật realtime (không cần F5)
+
+Khi khách hàng hoặc nhân viên tạo ticket, phản hồi hay đổi trạng thái, bên kia thấy thay đổi trong khoảng 1–2 giây:
+
+1. Trình duyệt mở **API Gateway WebSocket API** (`wss://…/live?token=<access token>`). Lambda `servicedesk-workshop-ws` làm **REQUEST authorizer**: kiểm `iss`/`client_id`/`token_use`, nhờ Cognito `GetUser` xác minh chữ ký, hạn và thu hồi, rồi đọc hồ sơ để xác định phạm vi `STAFF` hoặc `COMPANY#<id>`.
+2. `$connect` lưu item `WSCONN#<phạm vi> / CONN#<connectionId>` (TTL ~2 giờ); `$disconnect` xóa item.
+3. Mỗi lần ghi ticket, **DynamoDB Streams** đẩy bản ghi tới Lambda `servicedesk-workshop-notify` (bộ lọc chỉ nhận `TICKET#`).
+4. Notifier gửi `{type, ticketId, kind}` tới kết nối của **đúng công ty sở hữu** và nhân viên; kết nối đã chết (410) bị xóa.
+5. Trình duyệt nhận tin rồi gọi lại REST API đã xác thực. Tin push không chứa dữ liệu ticket, nên phân quyền vẫn nằm duy nhất ở backend.
+
+Lựa chọn: WebSocket + Streams vì đẩy ngay, không polling, tách khỏi đường xử lý API. Token đi qua query string (trình duyệt không cho đặt header cho WebSocket) nên stage WebSocket **tắt execution log/data trace**; Lambda ghi log có cấu trúc không chứa token. Kết nối sống tối đa 2 giờ; client tự kết nối lại sau 50 phút và sau khi rớt mạng (backoff tối đa 30 giây). Không kiểm header `Origin` vì token nằm trong `sessionStorage`, không phải cookie, nên trang lạ không thể tự mở kết nối thay người dùng.
+
+| Item | Khóa | Mục đích |
+|---|---|---|
+| Kết nối realtime | `WSCONN#STAFF` hoặc `WSCONN#COMPANY#id / CONN#connectionId` | Danh sách kết nối cần đẩy tin; TTL dọn kết nối sót |
+
 Tự vẽ diagram theo [hướng dẫn kiến trúc](architecture-guide.md). Không nộp sơ đồ AI như thể bạn tự vẽ.
 
 ## 3. Điều kiện tiên quyết
 
-- Tài khoản AWS có billing đang hoạt động; region đề xuất `us-east-1`.
+- Tài khoản AWS có billing đang hoạt động; region: selected Region của project (bản demo này dùng `ap-southeast-2`; xem AWS Settings > View all projects > Overview > Additional Info > Region).
 - Node.js 22+ tương thích Vite, npm, Python 3.11+, Git; bộ cài dependency yêu cầu Internet.
 - AWS CLI v2 để đăng nhập SSO; Python deployment sử dụng credential chain của boto3.
 - Danh tính deploy cần quyền quản lý CloudFormation, S3 artifact, Amplify, Cognito, Lambda, HTTP API, DynamoDB, CloudWatch Logs/Alarms/Dashboards, SNS, AWS Budgets (`budgets:ModifyBudget`, `budgets:ViewBudget`), access log của HTTP API (`logs:CreateLogDelivery`, `logs:PutResourcePolicy`, `logs:DescribeResourcePolicies`, `logs:DescribeLogGroups`) và tạo/truyền IAM execution role cho Lambda.
@@ -153,16 +169,24 @@ Script tạo ticket dữ liệu giả và giữ chúng để phục vụ minh ch
 10. Kiểm tra đường gửi cảnh báo: chuyển một alarm sang ALARM, xác nhận email đến, rồi alarm tự về OK ở lần đánh giá kế tiếp:
 
 ```powershell
-aws cloudwatch set-alarm-state --profile workshop --region us-east-1 --alarm-name servicedesk-workshop-5xx --state-value ALARM --state-reason "Workshop notification test"
+aws cloudwatch set-alarm-state --profile workshop --region ap-southeast-2 --alarm-name servicedesk-workshop-5xx --state-value ALARM --state-reason "Workshop notification test"
 ```
 
-11. Sau smoke test, mở dashboard `servicedesk-workshop-ops` (output `DashboardUrl` của stack) và chụp số request, độ trễ, capacity DynamoDB. Trong X-Ray (CloudWatch > Traces) mở một trace và chỉ ra segment Lambda và DynamoDB.
+11. Kiểm thử realtime tự động (cần `.local/demo-accounts.json` từ `seed.py --generate` hoặc nhập mật khẩu):
+
+```powershell
+node scripts/smoke_realtime.mjs
+```
+
+Script mở 3 WebSocket (customer-a, customer-b, support-agent), kiểm: không token / token rác / ID token bị từ chối; staff nhận tin ticket mới; customer-a nhận tin khi nhân viên phản hồi và đổi trạng thái; tin chỉ có `type`, `ticketId`, `kind`; **customer-b không nhận gì**. Kiểm thêm bằng 2 trình duyệt: badge “Trực tiếp” trên thanh tiêu đề, DevTools > Network > WS trả `101`; khi chụp ảnh phải che token trong URL.
+
+12. Sau smoke test, mở dashboard `servicedesk-workshop-ops` (output `DashboardUrl` của stack) và chụp số request, độ trễ, capacity DynamoDB. Trong X-Ray (CloudWatch > Traces) mở một trace và chỉ ra segment Lambda và DynamoDB.
 
 Lấy token chỉ trong công cụ kiểm thử riêng; không chụp hoặc paste token vào tài liệu. UI giới hạn nội dung nhưng server vẫn kiểm tra lại. Search áp dụng trên danh sách đã tải, nhãn ghi rõ; bộ lọc trạng thái đọc tiếp (tối đa năm trang DynamoDB mỗi request) cho đến khi đủ trang, nên không trả trang rỗng khi vẫn còn kết quả khớp; nút Tải thêm tiếp tục từ cursor.
 
 ## 8. Vận hành và khôi phục
 
-CloudWatch → Logs → `/aws/lambda/servicedesk-workshop-api`: tìm theo request ID. Log gồm route, status và latency, không chứa nội dung ticket hoặc token. Access log của API trong `/aws/apigateway/servicedesk-workshop-http` ghi request ID, route, status, latency, lỗi integration/authorizer và user sub, không ghi body hay token. Bốn alarm (`-5xx`, `-errors`, `-throttles`, `-dynamodb-throttles`) gửi cả trạng thái ALARM và OK tới SNS topic qua email. Khi điều tra: bắt đầu từ dashboard, lấy request ID tra access log và log Lambda, rồi xem trace X-Ray. Không có cảnh báo SMS hoặc Slack.
+CloudWatch → Logs → `/aws/lambda/servicedesk-workshop-api`: tìm theo request ID. Log gồm route, status và latency, không chứa nội dung ticket hoặc token. Access log của API trong `/aws/apigateway/servicedesk-workshop-http` ghi request ID, route, status, latency, lỗi integration/authorizer và user sub, không ghi body hay token. Bảy alarm (`-5xx`, `-errors`, `-throttles`, `-dynamodb-throttles`, cùng `-ws-errors`, `-notify-errors`, `-notify-iterator-age` của realtime) gửi cả trạng thái ALARM và OK tới SNS topic qua email. Log realtime: `/aws/lambda/servicedesk-workshop-ws` (`ws.authorize` allow/deny kèm mã lý do, `ws.connect`, `ws.disconnect`) và `/aws/lambda/servicedesk-workshop-notify` (`ws.notify` với số tin gửi/kết nối đã chết). Nếu realtime chậm: xem `IteratorAge` trên dashboard; nếu mất tin, người dùng vẫn thấy dữ liệu đúng khi kết nối lại (client tự gọi lại REST). Khi điều tra: bắt đầu từ dashboard, lấy request ID tra access log và log Lambda, rồi xem trace X-Ray. Không có cảnh báo SMS hoặc Slack.
 
 API throttle mặc định 5 request/giây, burst 10. Script đặt Lambda reserved concurrency 5 chỉ khi tài khoản đủ quota để vẫn giữ 100 concurrency chưa dự trữ; nếu không, ghi rõ không áp dụng reservation. Các giới hạn này không phải spending cap.
 
@@ -172,7 +196,7 @@ PITR được bật. Khi cần phục hồi: chọn thời điểm hợp lệ tr
 
 ## 9. Chi phí
 
-Đọc [COST](COST.md), chạy `python scripts/cost_estimate.py`. Ước lượng có dự phòng khoảng $0.37 cho một ngày thử hoặc $4.02 cho tháng tải nhỏ, trước Free Tier (trong đó $3.00 là CloudWatch dashboard; nếu tài khoản còn free tier của CloudWatch thì cả tháng khoảng $1.02); đây là giả định, không phải billing thực tế. Mục tiêu ngân sách $1–3 có khoảng dự phòng. Hoàn thiện AWS Pricing Calculator và ảnh dự toán trước nộp bài.
+Đọc [COST](COST.md), chạy `python scripts/cost_estimate.py`. Ước lượng có dự phòng khoảng $0.38 cho một ngày thử hoặc $4.38 cho tháng tải nhỏ, trước Free Tier (trong đó $3.00 là CloudWatch dashboard; nếu tài khoản còn free tier của CloudWatch thì cả tháng khoảng $1.38; realtime push chiếm khoảng $0.36, chủ yếu là 3 alarm); đây là giả định, không phải billing thực tế. Mục tiêu ngân sách $1–3 có khoảng dự phòng. Hoàn thiện AWS Pricing Calculator và ảnh dự toán trước nộp bài.
 
 Không có VM chạy thường trực, NAT hoặc dịch vụ SMS. Cần tính cả hai GSI, transaction, PITR, hosting transfer, log, bốn alarm, dashboard và X-Ray. AWS Budgets trong stack gửi email khi chi phí thực tế đạt 80% và dự báo đạt 100% ngân sách tháng; budget chỉ cảnh báo, không chặn chi tiêu. Xóa app sau chấm bài; ngừng truy cập không tự xóa tài nguyên.
 

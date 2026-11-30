@@ -38,6 +38,13 @@ Capture only actual deployment/UI states. Redact account identifiers if sharing 
 
 There are no production screenshots yet. Do not substitute mock screenshots.
 
+## Realtime push evidence / Minh chứng realtime
+
+- `09a-realtime-two-browsers.png`: customer-a and support-agent side by side; a reply appears without F5 / phản hồi hiện ra không cần F5.
+- `09b-realtime-ws-101.png`: DevTools > Network > WS `101 Switching Protocols` and frames `{type, ticketId, kind}` (blur the token / che token).
+- `09c-realtime-smoke.png`: `node scripts/smoke_realtime.mjs` output, 8 checks passed, customer-b received nothing.
+- `09d-realtime-dashboard.png`: dashboard WebSocket and notifier widgets, IteratorAge near 0.
+
 ## Rubric mapping / Đối chiếu barem
 
 - Architecture 0.5: official names/icons, actual flows, student ownership, readable diagram.

@@ -38,11 +38,27 @@ Serverless services suit small, irregular workloads without VM administration. C
 
 CompanyIndex supports tenant lists; StaffIndex supports the provider-wide list. Lists use eventually consistent GSIs, while ticket detail reads are strongly consistent. A new ticket may briefly be absent from a list. TTL deletion is asynchronous and may retain markers longer than seven days.
 
+### Realtime updates (no F5)
+
+When a customer or staff member creates a ticket, replies or changes status, the other side sees it within about 1–2 seconds:
+
+1. The browser opens an **API Gateway WebSocket API** (`wss://…/live?token=<access token>`). Lambda `servicedesk-workshop-ws` is a **REQUEST authorizer**: it checks `iss`/`client_id`/`token_use`, lets Cognito `GetUser` verify signature, expiry and revocation, then reads the profile to derive the scope `STAFF` or `COMPANY#<id>`.
+2. `$connect` stores `WSCONN#<scope> / CONN#<connectionId>` (TTL ~2 h); `$disconnect` deletes it.
+3. Every ticket write flows through **DynamoDB Streams** to Lambda `servicedesk-workshop-notify` (event filter accepts only `TICKET#` items).
+4. The notifier posts `{type, ticketId, kind}` to connections of the **owning company** and staff; dead connections (410) are pruned.
+5. The browser re-reads through the authenticated REST API. Frames carry no ticket data, so authorization stays in one place in the backend.
+
+Why: WebSocket + Streams pushes immediately, avoids polling and is decoupled from the API path. Browsers cannot set WebSocket headers, so the token travels in the query string; the WebSocket stage therefore has **execution logging and data trace off**, and the Lambdas log structured, token-free events. A connection lives at most 2 hours; the client reconnects after 50 minutes and after network drops (backoff up to 30 s). There is no `Origin` check because the token lives in `sessionStorage`, not a cookie, so another site cannot open a connection on the user's behalf.
+
+| Item | Key | Purpose |
+|---|---|---|
+| Realtime connection | `WSCONN#STAFF` or `WSCONN#COMPANY#id / CONN#connectionId` | Fan-out targets; TTL removes leftovers |
+
 Draw the final diagram yourself using the [architecture guide](architecture-guide.md) and official AWS icons. Do not label an AI-generated final diagram as student-created work.
 
 ## 3. Prerequisites
 
-- An AWS account with billing enabled; recommended region `us-east-1`.
+- An AWS account with billing enabled; Region: your project's selected Region (this demo uses `ap-southeast-2`; see AWS Settings > View all projects > Overview > Additional Info > Region).
 - Node.js 22+ compatible with Vite, npm, Python 3.11+, Git and internet access.
 - AWS CLI v2 for SSO. Deployment uses the boto3 credential chain.
 - A deployment identity able to manage CloudFormation, private S3 artifacts, Amplify, Cognito, Lambda, HTTP API, DynamoDB, CloudWatch Logs/Alarms/Dashboards, SNS, AWS Budgets (`budgets:ModifyBudget`, `budgets:ViewBudget`), HTTP API access logging (`logs:CreateLogDelivery`, `logs:PutResourcePolicy`, `logs:DescribeResourcePolicies`, `logs:DescribeLogGroups`) and the Lambda IAM role, including passing that role.
@@ -139,16 +155,24 @@ The smoke script prompts for passwords privately, creates synthetic tickets and 
 10. Alarm notification path: force one alarm into ALARM and confirm the email arrives, then let it return to OK on the next evaluation:
 
 ```powershell
-aws cloudwatch set-alarm-state --profile workshop --region us-east-1 --alarm-name servicedesk-workshop-5xx --state-value ALARM --state-reason "Workshop notification test"
+aws cloudwatch set-alarm-state --profile workshop --region ap-southeast-2 --alarm-name servicedesk-workshop-5xx --state-value ALARM --state-reason "Workshop notification test"
 ```
 
-11. Open the `servicedesk-workshop-ops` dashboard (stack output `DashboardUrl`) after the smoke test and capture requests, latency and DynamoDB capacity. In X-Ray (CloudWatch > Traces) open one trace and show the Lambda and DynamoDB segments.
+11. Automated realtime check (uses `.local/demo-accounts.json` from `seed.py --generate`, or prompts for passwords):
+
+```powershell
+node scripts/smoke_realtime.mjs
+```
+
+It opens three WebSockets (customer-a, customer-b, support-agent) and checks: no token / garbage token / ID token are refused; staff is notified of a new ticket; customer-a is notified of the staff reply and status change; frames contain only `type`, `ticketId`, `kind`; **customer-b receives nothing**. Also verify with two browsers: the “Trực tiếp” badge in the top bar and DevTools > Network > WS showing `101`; blur the token in the URL on screenshots.
+
+12. Open the `servicedesk-workshop-ops` dashboard (stack output `DashboardUrl`) after the smoke test and capture requests, latency and DynamoDB capacity. In X-Ray (CloudWatch > Traces) open one trace and show the Lambda and DynamoDB segments.
 
 Do not copy access tokens into docs or screenshots. Server validation remains authoritative. Search is limited to loaded records and labeled accordingly. Server-side status filtering keeps reading (at most five DynamoDB pages per request) until the page is full, so a filtered page is not returned empty while matches remain; Load more continues from the cursor.
 
 ## 8. Operations and recovery
 
-Inspect `/aws/lambda/servicedesk-workshop-api` in CloudWatch Logs using request IDs. Logs contain route, status and latency, not ticket content or tokens. API access logs in `/aws/apigateway/servicedesk-workshop-http` record request ID, route, status, latency, integration and authorizer errors and the user sub, never bodies or tokens. Four alarms (`-5xx`, `-errors`, `-throttles`, `-dynamodb-throttles`) send both ALARM and OK transitions to the SNS email topic. Start an investigation from the dashboard, follow the request ID into access logs and Lambda logs, then the X-Ray trace. There is no SMS or Slack alert.
+Inspect `/aws/lambda/servicedesk-workshop-api` in CloudWatch Logs using request IDs. Logs contain route, status and latency, not ticket content or tokens. API access logs in `/aws/apigateway/servicedesk-workshop-http` record request ID, route, status, latency, integration and authorizer errors and the user sub, never bodies or tokens. Seven alarms (`-5xx`, `-errors`, `-throttles`, `-dynamodb-throttles`, plus realtime `-ws-errors`, `-notify-errors`, `-notify-iterator-age`) send both ALARM and OK transitions to the SNS email topic. Realtime logs: `/aws/lambda/servicedesk-workshop-ws` (`ws.authorize` allow/deny with a reason code, `ws.connect`, `ws.disconnect`) and `/aws/lambda/servicedesk-workshop-notify` (`ws.notify` with sent/gone counts). If realtime lags, check `IteratorAge` on the dashboard; if a hint is lost, users still see correct data on reconnect because the client re-reads over REST. Start an investigation from the dashboard, follow the request ID into access logs and Lambda logs, then the X-Ray trace. There is no SMS or Slack alert.
 
 HTTP API throttling is 5 requests/second with burst 10. The deploy script reserves five Lambda concurrency only if the account quota permits leaving at least 100 unreserved; otherwise it reports that no reservation was applied. Neither setting is a billing cap.
 
@@ -158,7 +182,7 @@ PITR is enabled. To recover data, restore an eligible time to a new DynamoDB tab
 
 ## 9. Cost
 
-Read [COST](COST.md) and run `python scripts/cost_estimate.py`. The budget calculation, including contingencies, is approximately $0.37 for one test day or $4.02 for a small month before discounts ($3.00 of it is the CloudWatch dashboard, which is about $1.02 for the month when the account's CloudWatch free tier covers it). It is not measured billing; retain the $1–3 planning budget and complete a Pricing Calculator estimate before submission.
+Read [COST](COST.md) and run `python scripts/cost_estimate.py`. The budget calculation, including contingencies, is approximately $0.38 for one test day or $4.38 for a small month before discounts ($3.00 of it is the CloudWatch dashboard, which is about $1.38 for the month when the account's CloudWatch free tier covers it; realtime push adds about $0.36, mostly its 3 alarms). It is not measured billing; retain the $1–3 planning budget and complete a Pricing Calculator estimate before submission.
 
 Include both GSIs, transactions, PITR, hosting transfer, logs, the four alarms, the dashboard and X-Ray. The stack's AWS Budgets budget emails at 80% of actual and 100% of forecast monthly spend; it alerts but does not cap spending. There are no idle VMs, NAT gateways or SMS workflows. Stopping browser use does not delete stored resources.
 
