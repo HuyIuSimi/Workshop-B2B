@@ -1,0 +1,12 @@
+title = "ServiceDesk gitleaks config"
+
+[extend]
+useDefault = true
+
+# Synthetic Idempotency-Key values used only in unit tests; they are not credentials.
+[allowlist]
+description = "Synthetic test idempotency keys"
+regexTarget = "match"
+regexes = [
+  '''(?:test|filter)-idempotency-\d{4}''',
+]
