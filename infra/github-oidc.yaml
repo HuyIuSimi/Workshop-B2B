@@ -162,6 +162,8 @@ Resources:
               - iam:TagRole
               - iam:UntagRole
               - iam:UpdateAssumeRolePolicy
+              - iam:UpdateRole
+              - iam:UpdateRoleDescription
               - iam:PutRolePolicy
               - iam:GetRolePolicy
               - iam:DeleteRolePolicy
@@ -182,6 +184,10 @@ Resources:
               - lambda:DeleteFunction
               - lambda:GetFunction
               - lambda:GetFunctionConfiguration
+              - lambda:GetFunctionCodeSigningConfig
+              - lambda:GetRuntimeManagementConfig
+              - lambda:GetFunctionRecursionConfig
+              - lambda:GetFunctionScalingConfig
               - lambda:UpdateFunctionCode
               - lambda:UpdateFunctionConfiguration
               - lambda:AddPermission
@@ -215,6 +221,9 @@ Resources:
               - dynamodb:TagResource
               - dynamodb:UntagResource
               - dynamodb:ListTagsOfResource
+              - dynamodb:DescribeContributorInsights
+              - dynamodb:DescribeKinesisStreamingDestination
+              - dynamodb:GetResourcePolicy
             Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AppStackName}-*
           - Sid: LogGroupsOfAppStack
             Effect: Allow
@@ -243,6 +252,8 @@ Resources:
               - logs:PutResourcePolicy
               - logs:DescribeResourcePolicies
               - logs:DescribeLogGroups
+              - logs:DescribeIndexPolicies
+              - logs:GetDataProtectionPolicy
             Resource: '*'
             Condition:
               StringEquals:
@@ -262,12 +273,14 @@ Resources:
             Action:
               - cognito-idp:CreateUserPool
               - cognito-idp:UpdateUserPool
+              - cognito-idp:AddCustomAttributes
               - cognito-idp:DeleteUserPool
               - cognito-idp:DescribeUserPool
               - cognito-idp:CreateUserPoolClient
               - cognito-idp:UpdateUserPoolClient
               - cognito-idp:DeleteUserPoolClient
               - cognito-idp:DescribeUserPoolClient
+              - cognito-idp:ListUserPoolClientSecrets
               - cognito-idp:GetUserPoolMfaConfig
               - cognito-idp:SetUserPoolMfaConfig
               - cognito-idp:TagResource
@@ -317,6 +330,7 @@ Resources:
               - sns:Unsubscribe
               - sns:GetSubscriptionAttributes
               - sns:ListSubscriptionsByTopic
+              - sns:GetDataProtectionPolicy
               - sns:TagResource
               - sns:UntagResource
               - sns:ListTagsForResource
@@ -350,6 +364,9 @@ Resources:
             Action:
               - budgets:ViewBudget
               - budgets:ModifyBudget
+              - budgets:TagResource
+              - budgets:UntagResource
+              - budgets:ListTagsForResource
             Resource: !Sub arn:${AWS::Partition}:budgets::${AWS::AccountId}:budget/${AppStackName}-*
 
 Outputs:

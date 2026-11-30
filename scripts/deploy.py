@@ -151,6 +151,10 @@ def deploy_stack(cf, stack_name, existing, params):
     cf.validate_template(TemplateBody=body)
     request = {'StackName': stack_name, 'TemplateBody': body, 'Parameters': params,
                'Capabilities': ['CAPABILITY_IAM'], 'Tags': [{'Key': 'Project', 'Value': PROJECT_TAG}]}
+    if existing and existing['StackStatus'] == 'ROLLBACK_COMPLETE':
+        # A failed first create can only be deleted. The CI role deliberately has no DeleteStack.
+        raise RuntimeError(f'Stack {stack_name} is ROLLBACK_COMPLETE (first create failed). Fix the cause, '
+                           f'delete it by hand (CloudFormation console > Delete), then deploy again.')
     if existing and existing['StackStatus'].endswith('_IN_PROGRESS'):
         print('Resuming existing stack operation.', flush=True)
     elif existing:

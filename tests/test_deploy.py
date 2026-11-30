@@ -26,6 +26,16 @@ def test_owned_stack_can_resume():
     assert deploy.owned_stack(cf, 'servicedesk-workshop') == stack
 
 
+def test_rolled_back_first_create_stops_with_clear_message(monkeypatch):
+    cf = Mock()
+    monkeypatch.setattr(deploy, 'template', lambda: {'Resources': {}})
+    monkeypatch.setattr(deploy.Path, 'write_text', lambda *a, **k: None)
+    with pytest.raises(RuntimeError, match='ROLLBACK_COMPLETE'):
+        deploy.deploy_stack(cf, 'servicedesk-workshop', {'StackStatus': 'ROLLBACK_COMPLETE'}, [])
+    cf.update_stack.assert_not_called()
+    cf.create_stack.assert_not_called()
+
+
 def test_missing_stack_and_access_denied_are_distinguished():
     cf = Mock()
     cf.describe_stacks.side_effect = ClientError({'Error': {'Code': 'ValidationError', 'Message': 'Stack does not exist'}}, 'DescribeStacks')
