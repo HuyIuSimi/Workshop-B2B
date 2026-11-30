@@ -902,7 +902,10 @@
       "Type": "AWS::Amplify::Branch",
       "Properties": {
         "AppId": {
-          "Ref": "Hosting"
+          "Fn::GetAtt": [
+            "Hosting",
+            "AppId"
+          ]
         },
         "BranchName": "main",
         "Stage": "PRODUCTION",
@@ -938,7 +941,10 @@
     },
     "AmplifyAppId": {
       "Value": {
-        "Ref": "Hosting"
+        "Fn::GetAtt": [
+          "Hosting",
+          "AppId"
+        ]
       }
     },
     "WebsiteUrl": {

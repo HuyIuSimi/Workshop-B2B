@@ -374,7 +374,7 @@ def hosting_resources():
         why='CSP limits scripts to this origin and API calls to the regional HTTP API and Cognito, '
             'reducing XSS risk to the session token kept in sessionStorage.')
     r['Branch'] = resource('Amplify::Branch', {
-        'AppId': ref('Hosting'),
+        'AppId': {'Fn::GetAtt': ['Hosting', 'AppId']},  # Ref returns the ARN
         'BranchName': 'main',
         'Stage': 'PRODUCTION',
         'EnableAutoBuild': False})
@@ -407,7 +407,7 @@ def outputs():
         'UserPoolClientId': {'Value': ref('PoolClient')},
         'TableName': {'Value': ref('Table')},
         'FunctionName': {'Value': ref('Function')},
-        'AmplifyAppId': {'Value': ref('Hosting')},
+        'AmplifyAppId': {'Value': {'Fn::GetAtt': ['Hosting', 'AppId']}},
         'WebsiteUrl': {'Value': sub('https://main.${Hosting.DefaultDomain}')},
         'ApiId': {'Value': ref('Api')},
         'AlertTopicArn': {'Value': ref('AlertTopic')},

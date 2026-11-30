@@ -67,3 +67,11 @@ def test_security_headers_include_csp_and_hsts():
     for key in ['Content-Security-Policy', 'Strict-Transport-Security', 'X-Frame-Options', 'X-Content-Type-Options']:
         assert key in headers
     assert "frame-ancestors 'none'" in headers and 'unsafe-inline' not in headers
+
+
+def test_amplify_branch_and_output_use_app_id_not_arn():
+    # Ref on AWS::Amplify::App returns the ARN; Branch.AppId (max 20 chars) and
+    # the deploy script's create_deployment both need the short AppId.
+    app_id = {'Fn::GetAtt': ['Hosting', 'AppId']}
+    assert R['Branch']['Properties']['AppId'] == app_id
+    assert T['Outputs']['AmplifyAppId']['Value'] == app_id
