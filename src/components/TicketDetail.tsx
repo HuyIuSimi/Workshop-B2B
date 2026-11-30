@@ -1,7 +1,7 @@
 import React, {useEffect, useState} from 'react';
-import {ArrowLeft, CheckCircle2, Clock3, Loader2, RefreshCw, Send, ShieldCheck} from 'lucide-react';
+import {ArrowLeft, Check, CheckCircle2, Clock3, Loader2, RefreshCw, Send, ShieldCheck} from 'lucide-react';
 import {api} from '../auth';
-import {COMMENT_MAX, NEXT_STATUS, categories, formatDate, isStaff, ticketCode} from '../constants';
+import {COMMENT_MAX, NEXT_STATUS, categories, formatDate, isStaff, statuses, ticketCode} from '../constants';
 import {useAction} from '../hooks/useAction';
 import {useRealtime} from '../hooks/useRealtime';
 import type {Detail, Profile, Ticket} from '../types';
@@ -15,11 +15,35 @@ type Props = {
   notify: (text: string) => void;
 };
 
-function TicketInfo({ticket, canAdvance, busy, onAdvance}: {ticket: Ticket; canAdvance: boolean; busy: boolean; onAdvance: () => void}) {
-  const isNew = ticket.status === 'NEW';
+const STEPS = ['NEW', 'IN_PROGRESS', 'RESOLVED'];
+
+/** Read-only progress of the ticket; each step keeps its text label and done steps get a check icon. */
+function StatusSteps({status}: {status: string}) {
+  const current = STEPS.indexOf(status);
   return (
-    <section className="card">
+    <ol className="status-steps" aria-label="Tiến độ xử lý">
+      {STEPS.map((step, i) => {
+        const done = i < current || (i === current && step === 'RESOLVED');
+        return (
+          <li key={step} className={done ? 'done' : i === current ? 'current' : ''} aria-current={i === current ? 'step' : undefined}>
+            <span className="step-dot" aria-hidden="true">{done && <Check size={12} strokeWidth={3} />}</span>
+            <span>{statuses[step]}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+type InfoProps = {ticket: Ticket; canAdvance: boolean; busy: boolean; advancing: boolean; onAdvance: () => void};
+
+function TicketInfo({ticket, canAdvance, busy, advancing, onAdvance}: InfoProps) {
+  const isNew = ticket.status === 'NEW';
+  const Icon = advancing ? Loader2 : isNew ? Clock3 : CheckCircle2;
+  return (
+    <section className="card info-card">
       <h2>Thông tin yêu cầu</h2>
+      <StatusSteps status={ticket.status} />
       <dl>
         <div><dt>Danh mục</dt><dd>{categories[ticket.category]}</dd></div>
         <div><dt>Ngày tạo</dt><dd>{formatDate(ticket.createdAt)}</dd></div>
@@ -27,7 +51,7 @@ function TicketInfo({ticket, canAdvance, busy, onAdvance}: {ticket: Ticket; canA
       </dl>
       {canAdvance && (
         <button className="primary full" disabled={busy} onClick={onAdvance}>
-          {isNew ? <Clock3 size={17} /> : <CheckCircle2 size={17} />} {isNew ? 'Tiếp nhận xử lý' : 'Đánh dấu hoàn thành'}
+          <Icon size={17} className={advancing ? 'spin' : ''} />{isNew ? 'Tiếp nhận xử lý' : 'Đánh dấu hoàn thành'}
         </button>
       )}
     </section>
@@ -41,6 +65,8 @@ export function TicketDetail({ticketId, profile, onBack, notify}: Props) {
   // `loading` covers fetching the ticket; `busy` covers writes. Both report into one error box.
   const [loading, runLoad] = useAction(setError, true);
   const [busy, runWrite] = useAction(setError);
+  // Which write is in flight, so only the control that was pressed shows a spinner.
+  const [pending, setPending] = useState<'comment' | 'status' | null>(null);
 
   function load(more = false) {
     return runLoad(async () => {
@@ -62,22 +88,24 @@ export function TicketDetail({ticketId, profile, onBack, notify}: Props) {
 
   function send(event: React.FormEvent) {
     event.preventDefault();
+    setPending('comment');
     void runWrite(async () => {
       await api('/tickets/' + ticketId + '/comments', 'POST', {message: comment});
       setComment('');
       await load();
       notify('Đã gửi phản hồi.');
-    });
+    }).finally(() => setPending(null));
   }
 
   function advanceStatus() {
     if (!data) return;
     const {status, version} = data.ticket;
+    setPending('status');
     void runWrite(async () => {
       await api('/tickets/' + ticketId + '/status', 'PATCH', {status: NEXT_STATUS[status], version});
       await load();
       notify('Đã cập nhật trạng thái.');
-    });
+    }).finally(() => setPending(null));
   }
 
   const backLink = (
@@ -113,12 +141,12 @@ export function TicketDetail({ticketId, profile, onBack, notify}: Props) {
       {backLink}
       <ErrorBox text={error} />
       <div className="page-heading detail-heading">
-        <div>
-          <span className="eyebrow">{ticketCode(ticketId)}</span>
-          <h1>{ticket.title}</h1>
-          <p>{ticket.companyName} · Tạo bởi {ticket.createdByName}</p>
+        <div className="detail-meta">
+          <span className="code-chip">{ticketCode(ticketId)}</span>
+          <Badge status={ticket.status} />
         </div>
-        <Badge status={ticket.status} />
+        <h1>{ticket.title}</h1>
+        <p>{ticket.companyName} · Tạo bởi {ticket.createdByName}</p>
       </div>
 
       <div className="detail-grid">
@@ -146,10 +174,13 @@ export function TicketDetail({ticketId, profile, onBack, notify}: Props) {
                 required
                 disabled={busy}
               />
-              <button className="primary" disabled={busy || !comment.trim()}>
-                {busy ? <Loader2 className="spin" size={16} /> : <Send size={16} />}
-                Gửi phản hồi
-              </button>
+              <div className="comment-actions">
+                <small>{comment.length}/{COMMENT_MAX}</small>
+                <button className="primary" disabled={busy || !comment.trim()}>
+                  {pending === 'comment' ? <Loader2 className="spin" size={16} /> : <Send size={16} />}
+                  Gửi phản hồi
+                </button>
+              </div>
             </form>
             <Timeline events={data.events} hasMore={Boolean(data.cursor)} loading={loading} onLoadMore={() => load(true)} />
           </article>
@@ -160,6 +191,7 @@ export function TicketDetail({ticketId, profile, onBack, notify}: Props) {
             ticket={ticket}
             canAdvance={isStaff(profile) && ticket.status !== 'RESOLVED'}
             busy={busy}
+            advancing={pending === 'status'}
             onAdvance={advanceStatus}
           />
           <div className="detail-tip">

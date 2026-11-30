@@ -18,7 +18,23 @@ function matches(ticket: Ticket, search: string) {
   return `${ticket.title} ${ticket.companyName} ${ticket.ticketId}`.toLowerCase().includes(search.toLowerCase());
 }
 
-function TicketRow({ticket, index, onOpen}: {ticket: Ticket; index: number; onOpen: (ticketId: string) => void}) {
+const dayFormat = new Intl.DateTimeFormat('vi-VN', {day: '2-digit', month: '2-digit', year: 'numeric'});
+const timeFormat = new Intl.DateTimeFormat('vi-VN', {hour: '2-digit', minute: '2-digit'});
+
+/** Date on top, time underneath: easier to scan down a column than one long mixed string. */
+function CreatedAt({value}: {value: string}) {
+  const date = new Date(value);
+  return (
+    <time dateTime={value} title={formatDate(value)}>
+      <span>{dayFormat.format(date)}</span>
+      <small>{timeFormat.format(date)}</small>
+    </time>
+  );
+}
+
+type RowProps = {ticket: Ticket; index: number; staff: boolean; onOpen: (ticketId: string) => void};
+
+function TicketRow({ticket, index, staff, onOpen}: RowProps) {
   // `--i` drives a small entry stagger, capped so long pages never wait.
   const style = {'--i': Math.min(index % Number(PAGE_SIZE), 8)} as CSSProperties;
   return (
@@ -27,12 +43,13 @@ function TicketRow({ticket, index, onOpen}: {ticket: Ticket; index: number; onOp
         <span className="ticket-symbol"><TicketIcon size={19} /></span>
         <div>
           <span className="ticket-code">{ticketCode(ticket.ticketId)} · {categories[ticket.category]}</span>
-          <strong>{ticket.title}</strong>
-          <small>{ticket.companyName}</small>
+          <strong title={ticket.title}>{ticket.title}</strong>
+          {/* Customers only ever see their own company, so show who opened it instead. */}
+          <small>{staff ? ticket.companyName : ticket.createdByName && 'Tạo bởi ' + ticket.createdByName}</small>
         </div>
       </div>
       <Badge status={ticket.status} />
-      <time>{formatDate(ticket.createdAt)}</time>
+      <CreatedAt value={ticket.createdAt} />
       <ChevronRight size={18} />
     </button>
   );
@@ -180,7 +197,7 @@ export function TicketList({onOpen, onCreate, profile}: Props) {
           <div className="table-head">
             <span>YÊU CẦU</span><span>TRẠNG THÁI</span><span>NGÀY TẠO</span><span />
           </div>
-          {visible.map((ticket, index) => <TicketRow key={ticket.ticketId} ticket={ticket} index={index} onOpen={onOpen} />)}
+          {visible.map((ticket, index) => <TicketRow key={ticket.ticketId} ticket={ticket} index={index} staff={staff} onOpen={onOpen} />)}
           {busy && !items.length && Array.from({length: 4}, (_, i) => <SkeletonRow key={i} />)}
         </div>
 
