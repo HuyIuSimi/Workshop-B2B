@@ -34,6 +34,12 @@ python scripts/deploy.py --profile workshop --phase all --alert-email you@exampl
 python scripts/seed.py --profile workshop
 ```
 
+If the stack was deployed by CI, first record its outputs locally (read-only):
+
+```powershell
+python scripts/deploy.py --profile workshop --region ap-southeast-2 --phase config
+```
+
 The deployment script prints the actual Amplify URL only after hosting deployment succeeds. Seed prompts privately for passwords; never put passwords into command arguments, source files, screenshots, or chat. Use only synthetic demo information.
 
 Infrastructure source: `infra/template.py`; generated reviewable template: `infra/template.json`. The deployment artifact bucket is outside the stack and must be removed separately during cleanup. No cleanup runs automatically.

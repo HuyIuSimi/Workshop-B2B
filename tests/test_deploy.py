@@ -67,3 +67,27 @@ def test_empty_alert_email_variable_is_rejected(monkeypatch):
     args = deploy.parse_args(['--phase', 'infra'])
     with pytest.raises(SystemExit):
         deploy.check_alert_email(args.alert_email)
+
+
+def test_config_phase_records_outputs_without_changing_the_stack(tmp_path):
+    cf = Mock()
+    cf.describe_stacks.return_value = {'Stacks': [{
+        'Tags': [{'Key': 'Project', 'Value': 'ServiceDesk'}], 'StackStatus': 'CREATE_COMPLETE',
+        'Outputs': [{'OutputKey': 'WebsiteUrl', 'OutputValue': 'https://main.example.amplifyapp.com'}]}]}
+    args = deploy.parse_args(['--phase', 'config', '--region', 'ap-southeast-2', '--profile', 'workshop'])
+    path = tmp_path / 'deployment.json'
+    outputs = deploy.write_config_from_stack(cf, args, 'bucket', path)
+    assert outputs['WebsiteUrl'].startswith('https://')
+    import json
+    assert json.loads(path.read_text())['region'] == 'ap-southeast-2'
+    cf.create_stack.assert_not_called()
+    cf.update_stack.assert_not_called()
+
+
+def test_config_phase_refuses_missing_stack(tmp_path):
+    cf = Mock()
+    cf.describe_stacks.side_effect = ClientError(
+        {'Error': {'Code': 'ValidationError', 'Message': 'Stack with id x does not exist'}}, 'DescribeStacks')
+    args = deploy.parse_args(['--phase', 'config', '--region', 'ap-southeast-2'])
+    with pytest.raises(RuntimeError, match='not found'):
+        deploy.write_config_from_stack(cf, args, 'bucket', tmp_path / 'd.json')

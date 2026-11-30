@@ -101,7 +101,9 @@ def parse_args(argv=None):
     parser.add_argument('--region', default=default_region(),
                         help='Selected Region of the project (default: $AWS_REGION / $AWS_DEFAULT_REGION, else us-east-1).')
     parser.add_argument('--stack', default='servicedesk-workshop')
-    parser.add_argument('--phase', choices=['identity', 'infra', 'hosting', 'all'], default='all')
+    parser.add_argument('--phase', choices=['identity', 'config', 'infra', 'hosting', 'all'], default='all',
+                        help='config: read-only; write .local/deployment.json from an existing stack '
+                             '(e.g. after a CI deploy) so seed.py and smoke.mjs can run locally.')
     parser.add_argument('--alert-email', default=os.environ.get('ALERT_EMAIL') or None,
                         help='Receives alarm and budget emails (required for infra/all; default: $ALERT_EMAIL, used by CI).')
     parser.add_argument('--budget-usd', type=int, default=5, help='Monthly cost budget for alerts (default 5).')
@@ -179,6 +181,17 @@ def run_infra_phase(cf, s3, args, bucket, config_path):
     config_path.write_text(json.dumps(config, indent=2), encoding='utf-8')
     print('ACTION: open the "AWS Notification - Subscription Confirmation" email and click Confirm subscription, '
           'otherwise alarms are not delivered.', flush=True)
+    return outputs
+
+
+def write_config_from_stack(cf, args, bucket, config_path):
+    """Read-only: record the outputs of an already deployed, owned stack. Creates or changes nothing in AWS."""
+    if owned_stack(cf, args.stack) is None:
+        raise RuntimeError(f'Stack {args.stack} not found in {args.region}. Deploy it first (CI or --phase all).')
+    outputs = wait_stack(cf, args.stack)
+    config = {'stack': args.stack, 'region': args.region, 'profile': args.profile,
+              'artifactBucket': bucket, 'outputs': outputs}
+    config_path.write_text(json.dumps(config, indent=2), encoding='utf-8')
     return outputs
 
 
@@ -286,6 +299,11 @@ def main():
     cf, s3 = session.client('cloudformation'), session.client('s3')
     bucket = artifact_bucket_name(args.stack, identity['Account'], args.region)
 
+    if args.phase == 'config':
+        outputs = write_config_from_stack(cf, args, bucket, config_path)
+        print('Website:', outputs['WebsiteUrl'])
+        print('Deployment metadata:', config_path)
+        return
     if args.phase in INFRA_PHASES:
         outputs = run_infra_phase(cf, s3, args, bucket, config_path)
         reserve_concurrency(session.client('lambda'), outputs['FunctionName'])
