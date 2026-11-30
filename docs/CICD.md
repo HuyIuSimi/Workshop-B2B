@@ -40,7 +40,7 @@ There are no secrets to create. Create the GitHub Environment `production` (Sett
 
 Template: `infra/github-oidc.yaml`. It creates the OIDC provider `token.actions.githubusercontent.com` (parameter `CreateOidcProvider`; use `false` plus `ExistingOidcProviderArn` if your project already has one) and the role `github-deploy-<stack>`.
 
-Trust policy: audience `sts.amazonaws.com`, and subject only `repo:<owner>/<repo>:ref:refs/heads/main` or `repo:<owner>/<repo>:environment:production`.
+Trust policy: audience `sts.amazonaws.com`, and subject only branch `main` or environment `production` of your repo. GitHub now sends the subject with immutable numeric IDs, e.g. `repo:<owner>@<ownerId>/<repo>@<repoId>:environment:production`; the template accepts that form (pinned to your IDs) and the legacy `repo:<owner>/<repo>:...` form. Get the IDs from `https://api.github.com/users/<owner>` and `https://api.github.com/repos/<owner>/<repo>` (field `id`). If the deploy fails with `Not authorized to perform sts:AssumeRoleWithWebIdentity`, look up the failed `AssumeRoleWithWebIdentity` event in CloudTrail: its `userName` is the exact subject GitHub sent.
 
 ```powershell
 $aws = ".\.local\aws-cli\Amazon\AWSCLIV2\aws.exe"
@@ -48,7 +48,7 @@ $aws = ".\.local\aws-cli\Amazon\AWSCLIV2\aws.exe"
 & $aws cloudformation deploy `
   --template-file infra/github-oidc.yaml `
   --stack-name servicedesk-github-oidc `
-  --parameter-overrides GitHubOwner=<your-github-user> GitHubRepo=servicedesk-workshop `
+  --parameter-overrides GitHubOwner=<owner> GitHubRepo=<repo> GitHubOwnerId=<ownerId> GitHubRepoId=<repoId> `
   --capabilities CAPABILITY_NAMED_IAM `
   --region <selected-region> --profile workshop
 & $aws cloudformation describe-stacks --stack-name servicedesk-github-oidc `
@@ -68,7 +68,7 @@ gh variable set ALERT_EMAIL --body "<your mailbox>"
 1. IAM > Identity providers > Add provider > OpenID Connect. Provider URL `https://token.actions.githubusercontent.com`, Audience `sts.amazonaws.com`. Add provider. (Skip if it already exists.)
 2. IAM > Roles > Create role > Web identity. Choose that provider, audience `sts.amazonaws.com`, GitHub organization = your user/org, repository `servicedesk-workshop`, branch `main`.
 3. Attach permissions. Do not use AdministratorAccess; copy the two policies from `infra/github-oidc.yaml` (`CorePolicy`, `ServicesPolicy`) as customer managed policies, replacing the `!Sub` placeholders with your account id, Region and stack name.
-4. Name the role `github-deploy-servicedesk-workshop`. After creating it, edit the trust policy and add the second subject `repo:<owner>/servicedesk-workshop:environment:production`.
+4. Name the role `github-deploy-servicedesk-workshop`. After creating it, edit the trust policy and make the `sub` list match the four subjects in `infra/github-oidc.yaml` (immutable-ID and legacy forms, branch `main` and environment `production`).
 5. Copy the role ARN into the GitHub variable `AWS_DEPLOY_ROLE_ARN`.
 
 ### 5. Running and reading the pipeline
@@ -122,7 +122,7 @@ Khong can tao secret. Tao GitHub Environment `production` (Settings > Environmen
 
 ### 3. Thiet lap AWS mot lan (CloudFormation, khuyen nghi)
 
-Template `infra/github-oidc.yaml` tao OIDC provider `token.actions.githubusercontent.com` (tham so `CreateOidcProvider`; neu project da co provider thi dat `false` va dien `ExistingOidcProviderArn`) va role `github-deploy-<stack>`. Trust policy: audience `sts.amazonaws.com`; subject chi gom `repo:<owner>/<repo>:ref:refs/heads/main` hoac `repo:<owner>/<repo>:environment:production`.
+Template `infra/github-oidc.yaml` tao OIDC provider `token.actions.githubusercontent.com` (tham so `CreateOidcProvider`; neu project da co provider thi dat `false` va dien `ExistingOidcProviderArn`) va role `github-deploy-<stack>`. Trust policy: audience `sts.amazonaws.com`; subject chi gom branch `main` hoac environment `production` cua repo. GitHub hien gui subject kem ID so co dinh, vd `repo:<owner>@<ownerId>/<repo>@<repoId>:environment:production`; template chap nhan dang nay (ghim theo ID) va dang cu `repo:<owner>/<repo>:...`. Lay ID tai `https://api.github.com/users/<owner>` va `https://api.github.com/repos/<owner>/<repo>` (truong `id`). Neu deploy loi `Not authorized to perform sts:AssumeRoleWithWebIdentity`, xem su kien `AssumeRoleWithWebIdentity` that bai trong CloudTrail: truong `userName` chinh la subject GitHub da gui.
 
 Dung cac lenh PowerShell o muc 3 phan tieng Anh (dang nhap truoc bang luong CLI/SSO cua ban; thay `<your-github-user>` va `<selected-region>`), sau do dat 3 variable bang `gh variable set` hoac tren giao dien GitHub.
 
@@ -131,7 +131,7 @@ Dung cac lenh PowerShell o muc 3 phan tieng Anh (dang nhap truoc bang luong CLI/
 1. IAM > Identity providers > Add provider > OpenID Connect; URL `https://token.actions.githubusercontent.com`, Audience `sts.amazonaws.com` (bo qua neu da co).
 2. IAM > Roles > Create role > Web identity; chon provider tren, audience `sts.amazonaws.com`, GitHub organization = user/org cua ban, repository `servicedesk-workshop`, branch `main`.
 3. Gan quyen: khong dung AdministratorAccess; tao 2 customer managed policy tu `CorePolicy` va `ServicesPolicy` trong `infra/github-oidc.yaml` (thay placeholder bang account id, Region, ten stack).
-4. Dat ten role `github-deploy-servicedesk-workshop`, roi sua trust policy them subject `repo:<owner>/servicedesk-workshop:environment:production`.
+4. Dat ten role `github-deploy-servicedesk-workshop`, roi sua trust policy cho danh sach `sub` giong 4 subject trong `infra/github-oidc.yaml`.
 5. Chep ARN role vao variable `AWS_DEPLOY_ROLE_ARN`.
 
 ### 5. Chay va xem log

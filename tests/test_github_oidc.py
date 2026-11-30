@@ -34,10 +34,13 @@ def test_trust_is_limited_to_audience_main_branch_and_environment():
     cond = trust['Condition']
     assert cond['StringEquals']['token.actions.githubusercontent.com:aud'] == 'sts.amazonaws.com'
     subs = cond['StringLike']['token.actions.githubusercontent.com:sub']
-    assert len(subs) == 2
+    assert len(subs) == 4
     joined = ' '.join(s['Fn::Sub'] for s in subs)
     assert 'ref:refs/heads/${DeployBranch}' in joined and 'environment:${DeployEnvironment}' in joined
-    assert all(s['Fn::Sub'].startswith('repo:${GitHubOwner}/${GitHubRepo}:') for s in subs)
+    prefixes = ('repo:${GitHubOwner}/${GitHubRepo}:',
+                'repo:${GitHubOwner}@${GitHubOwnerId}/${GitHubRepo}@${GitHubRepoId}:')
+    assert all(s['Fn::Sub'].startswith(prefixes) for s in subs)
+    assert sum(s['Fn::Sub'].startswith(prefixes[1]) for s in subs) == 2, 'immutable-ID subjects present'
     assert not any('*' in s['Fn::Sub'] for s in subs), 'no wildcard in the subject claim'
 
 

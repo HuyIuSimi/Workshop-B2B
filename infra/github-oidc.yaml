@@ -14,6 +14,17 @@ Parameters:
     Default: servicedesk-workshop
     Description: Repository name (without owner).
     AllowedPattern: '[A-Za-z0-9._-]{1,100}'
+  GitHubOwnerId:
+    Type: String
+    Description: >-
+      Numeric ID of the owner. GitHub's OIDC subject now embeds immutable IDs
+      (repo:Owner@OwnerId/Repo@RepoId:...), so a renamed or re-created owner/repo cannot reuse the trust.
+      Find it with: curl https://api.github.com/users/<owner>  (field "id").
+    AllowedPattern: '[0-9]{1,20}'
+  GitHubRepoId:
+    Type: String
+    Description: Numeric ID of the repository (https://api.github.com/repos/<owner>/<repo>, field "id").
+    AllowedPattern: '[0-9]{1,20}'
   DeployEnvironment:
     Type: String
     Default: production
@@ -85,6 +96,10 @@ Resources:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
               StringLike:
                 token.actions.githubusercontent.com:sub:
+                  # Current GitHub format with immutable owner/repo IDs.
+                  - !Sub repo:${GitHubOwner}@${GitHubOwnerId}/${GitHubRepo}@${GitHubRepoId}:ref:refs/heads/${DeployBranch}
+                  - !Sub repo:${GitHubOwner}@${GitHubOwnerId}/${GitHubRepo}@${GitHubRepoId}:environment:${DeployEnvironment}
+                  # Legacy name-only format, kept for repositories that still emit it.
                   - !Sub repo:${GitHubOwner}/${GitHubRepo}:ref:refs/heads/${DeployBranch}
                   - !Sub repo:${GitHubOwner}/${GitHubRepo}:environment:${DeployEnvironment}
       ManagedPolicyArns:
