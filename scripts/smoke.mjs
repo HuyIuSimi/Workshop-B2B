@@ -20,8 +20,11 @@ function secret(prompt){
     rl.question('',answer=>{rl.close();process.stdout.write('\n');resolve(answer);});
   });
 }
+// seed.py --generate stores passwords here (git-ignored); otherwise prompt privately.
+const accountsFile=path.join(root,'.local','demo-accounts.json');
+const stored=fs.existsSync(accountsFile)?JSON.parse(fs.readFileSync(accountsFile,'utf8')):{};
 async function signin(username){
-  const password=await secret(`Password for ${username}: `);
+  const password=stored[username]??await secret(`Password for ${username}: `);
   const user=new CognitoUser({Username:username,Pool:pool});
   return new Promise((resolve,reject)=>user.authenticateUser(new AuthenticationDetails({Username:username,Password:password}),{
     onSuccess:session=>{const value=session.getAccessToken().getJwtToken();user.signOut();resolve(value);},

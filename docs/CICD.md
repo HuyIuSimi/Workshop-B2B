@@ -76,7 +76,7 @@ gh variable set ALERT_EMAIL --body "<your mailbox>"
 - Create the repository, push, open the **Actions** tab. Each run shows the jobs `secret-scan`, `frontend`, `backend` (CI) and `deploy`.
 - Click a job, then a step, to read its log. `deploy` prints the CloudFormation status and the Amplify job state; the run **Summary** lists the website URL.
 - Manual run: Actions > Deploy > Run workflow.
-- After the first successful deploy: confirm the SNS subscription email, run `python scripts/deploy.py --profile workshop --region <selected-region> --phase config` (read-only: writes `.local/deployment.json` from the CI-deployed stack), then `python scripts/seed.py --profile workshop`, then `node scripts/smoke.mjs`, then record evidence in `docs/EVIDENCE.md`.
+- After the first successful deploy: confirm the SNS subscription email, run `python scripts/deploy.py --profile workshop --region <selected-region> --phase config` (read-only: writes `.local/deployment.json` from the CI-deployed stack), then `python scripts/seed.py --profile workshop` (add `--generate` if the terminal cannot read hidden input; passwords then live only in the git-ignored `.local/demo-accounts.json`), then `node scripts/smoke.mjs`, then record evidence in `docs/EVIDENCE.md`.
 
 ### 6. Rollback
 
@@ -139,7 +139,7 @@ Dung cac lenh PowerShell o muc 3 phan tieng Anh (dang nhap truoc bang luong CLI/
 - Tao repo, push, mo tab **Actions**: moi luot chay co cac job `secret-scan`, `frontend`, `backend` (CI) va `deploy`.
 - Bam vao job roi tung step de xem log; `deploy` in trang thai CloudFormation va Amplify, phan **Summary** co URL website.
 - Chay tay: Actions > Deploy > Run workflow.
-- Sau lan deploy dau thanh cong: xac nhan email dang ky SNS, chay `python scripts/deploy.py --profile workshop --region <selected-region> --phase config` (chi doc: ghi `.local/deployment.json` tu stack do CI deploy), roi `python scripts/seed.py --profile workshop`, `node scripts/smoke.mjs`, roi ghi bang chung vao `docs/EVIDENCE.md`.
+- Sau lan deploy dau thanh cong: xac nhan email dang ky SNS, chay `python scripts/deploy.py --profile workshop --region <selected-region> --phase config` (chi doc: ghi `.local/deployment.json` tu stack do CI deploy), roi `python scripts/seed.py --profile workshop` (them `--generate` neu terminal khong nhap an duoc; mat khau chi nam trong `.local/demo-accounts.json`, da git-ignore), `node scripts/smoke.mjs`, roi ghi bang chung vao `docs/EVIDENCE.md`.
 
 ### 6. Rollback
 
